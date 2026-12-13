@@ -55,8 +55,9 @@ export function SettingsModal({
   const [fbJson, setFbJson] = useState(
     firebaseConfig ? JSON.stringify(firebaseConfig, null, 2) : ''
   );
-  const [groupDraft, setGroupDraft] = useState(groupId || 'brocode-main');
+  const [groupDraft, setGroupDraft] = useState(groupId || 'brocode-cb108');
   const [parseError, setParseError] = useState('');
+  const [keySaved, setKeySaved] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -73,7 +74,7 @@ export function SettingsModal({
         setParseError('Config must include at least apiKey and projectId.');
         return;
       }
-      onConnectCloud(parsed, groupDraft.trim() || 'brocode-main');
+      onConnectCloud(parsed, groupDraft.trim() || 'brocode-cb108');
     } catch {
       setParseError('Invalid JSON. Paste the firebaseConfig JSON object.');
     }
@@ -112,47 +113,50 @@ export function SettingsModal({
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="w-[min(94vw,600px)] max-h-[88dvh] flex flex-col rounded-2xl glass-panel shadow-2xl overflow-hidden"
+        className="w-[min(94vw,620px)] max-h-[88dvh] flex flex-col telemetry-panel telemetry-reticle shadow-2xl overflow-hidden"
       >
-        <div className="p-5 border-b border-[var(--border-subtle)] flex items-center justify-between">
-          <h1 id="settings-title" className="text-lg font-bold">
-            Workspace Settings, AI & Permanent Sync
-          </h1>
+        <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 bg-[#FF4F00]" />
+            <h1 id="settings-title" className="font-mono text-xs sm:text-sm font-bold uppercase tracking-wider">
+              SYSTEM_SETTINGS // CONFIG & CLOUD
+            </h1>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] cursor-pointer"
+            className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X size={18} />
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-6">
+        <div className="p-5 overflow-y-auto space-y-5">
           {/* Theme 3-state control */}
           <section>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2.5">
-              Appearance
+            <h2 className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">
+              01 // DISPLAY_SCHEME
             </h2>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: 'system', label: 'System', Icon: Monitor },
-                  { id: 'light', label: 'Light', Icon: Sun },
-                  { id: 'dark', label: 'Dark', Icon: Moon },
+                  { id: 'system', label: 'SYSTEM', Icon: Monitor },
+                  { id: 'light', label: 'LIGHT', Icon: Sun },
+                  { id: 'dark', label: 'DARK', Icon: Moon },
                 ] as const
               ).map(({ id, label, Icon }) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => onChangeTheme(id)}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 font-mono text-xs font-semibold border transition-colors cursor-pointer ${
                     theme === id
-                      ? 'bg-indigo-600 text-white border-indigo-500'
-                      : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      ? 'bg-[#FF4F00] text-white border-[#FF4F00]'
+                      : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <Icon size={15} />
+                  <Icon size={14} />
                   {label}
                 </button>
               ))}
@@ -160,118 +164,135 @@ export function SettingsModal({
           </section>
 
           {/* Gemini AI Key */}
-          <section className="p-4 rounded-xl surface-card space-y-2.5">
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <KeyRound size={16} className="text-indigo-400" />
-              Gemini AI Key (Smart Search & Study Assistant)
+          <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase">
+                <KeyRound size={14} className="text-[#FF4F00]" />
+                02 // GEMINI_AI_KEY
+              </div>
+              {geminiKey && (
+                <span className="font-mono text-[10px] text-[#35D07F]">
+                  ● CONFIGURED
+                </span>
+              )}
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              Stored locally in your browser. Enables semantic topic search, 1-click auto-tagging, and AI viva prep.
+              Stored in your browser for semantic topic search, auto-tagging, and AI viva prep.
             </p>
             <div className="flex gap-2">
               <input
                 type="password"
                 value={keyDraft}
-                onChange={(e) => setKeyDraft(e.target.value)}
+                onChange={(e) => {
+                  setKeyDraft(e.target.value);
+                  setKeySaved(false);
+                }}
                 placeholder="AIza..."
-                className="flex-1 px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm font-mono"
+                className="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-xs font-mono"
               />
               <button
                 type="button"
-                onClick={() => onSaveGeminiKey(keyDraft)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-500 cursor-pointer"
+                onClick={() => {
+                  onSaveGeminiKey(keyDraft);
+                  setKeySaved(true);
+                }}
+                className="px-4 py-2 font-mono text-xs font-bold bg-[#FF4F00] hover:bg-[#e04600] text-white cursor-pointer"
               >
-                Save Key
+                {keySaved ? 'SAVED' : 'SAVE_KEY'}
               </button>
             </div>
           </section>
 
           {/* Firebase Permanent Cloud Sync */}
-          <section className="p-4 rounded-xl surface-card space-y-3">
+          <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <Cloud size={16} className="text-cyan-400" />
-                Permanent Group Cloud Sync (Firebase Firestore)
+              <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase">
+                <Cloud size={14} className="text-[#35D07F]" />
+                03 // GLOBAL_CLOUD_DB (FIREBASE)
               </div>
               <span
-                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                className={`font-mono text-[10px] font-bold px-2 py-0.5 border ${
                   cloudStatus === 'connected'
-                    ? 'bg-emerald-500/15 text-emerald-400'
+                    ? 'border-[#35D07F]/40 text-[#35D07F] bg-[#35D07F]/10'
                     : cloudStatus === 'error'
-                      ? 'bg-red-500/15 text-red-400'
-                      : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                      ? 'border-[#FF4F00]/40 text-[#FF4F00] bg-[#FF4F00]/10'
+                      : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
                 }`}
               >
                 {cloudStatus === 'connected'
-                  ? 'Live Synced'
+                  ? '● CONNECTED'
                   : cloudStatus === 'error'
-                    ? 'Sync Error'
-                    : 'Local Mode'}
+                    ? '● ERROR'
+                    : '○ NOT_LINKED'}
               </span>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              Paste your Firebase Web App config JSON and share the same Group Room ID with classmates so every syllabus, note, and lab stays synced forever.
+              Connect your free Firebase Firestore project so every note, syllabus, code snippet, and blackboard edit syncs across all devices worldwide.
             </p>
             <input
               type="text"
               value={groupDraft}
               onChange={(e) => setGroupDraft(e.target.value)}
-              placeholder="Group Room ID (e.g. cs-sem3-squad)"
-              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono"
+              placeholder="Group Room ID (e.g. brocode-cb108)"
+              className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#35D07F] focus:outline-none text-xs font-mono"
             />
             <textarea
               rows={4}
               value={fbJson}
               onChange={(e) => setFbJson(e.target.value)}
               placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", "storageBucket": "...", "messagingSenderId": "...", "appId": "..."}'
-              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono"
+              className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#35D07F] focus:outline-none text-xs font-mono"
             />
             {(parseError || cloudError) && (
-              <p className="text-xs text-red-400">{parseError || cloudError}</p>
+              <p className="font-mono text-xs text-[#FF4F00]">
+                {parseError || cloudError}
+              </p>
             )}
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={handleConnect}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-600 text-white hover:bg-cyan-500 cursor-pointer"
+                className="px-4 py-2 font-mono text-xs font-bold bg-[#35D07F] hover:bg-[#2bb86d] text-[#161A1E] cursor-pointer"
               >
-                Connect & Sync Forever
+                CONNECT_CLOUD_DB
               </button>
               {cloudStatus === 'connected' && (
                 <button
                   type="button"
                   onClick={onDisconnectCloud}
-                  className="px-3 py-2 rounded-xl text-xs font-medium bg-[var(--bg-elevated)] hover:opacity-80 cursor-pointer"
+                  className="px-3 py-2 font-mono text-xs border border-[var(--border-subtle)] hover:border-[#FF4F00] text-[var(--text-secondary)] cursor-pointer"
                 >
-                  Disconnect
+                  DISCONNECT
                 </button>
               )}
             </div>
           </section>
 
           {/* Permanent Export / Backup */}
-          <section className="p-4 rounded-xl surface-card space-y-2.5">
-            <div className="text-sm font-semibold">Backup & Export</div>
+          <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-2.5">
+            <div className="font-mono text-xs font-bold uppercase">
+              04 // BACKUP_ARCHIVE
+            </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              Download your group’s entire syllabus, notes, code, and lab vault anytime.
+              Export or restore your entire vault as portable JSON or Markdown.
             </p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => exportWorkspaceJSON(workspace)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] border border-[var(--border-subtle)] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 font-mono text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[#FF4F00] cursor-pointer"
               >
-                <Download size={14} /> Export JSON Backup
+                <Download size={13} /> EXPORT_JSON
               </button>
               <button
                 type="button"
                 onClick={() => exportWorkspaceMarkdown(workspace)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] border border-[var(--border-subtle)] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 font-mono text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[#FF4F00] cursor-pointer"
               >
-                <FileText size={14} /> Export Markdown Notes
+                <FileText size={13} /> EXPORT_MD
               </button>
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] border border-[var(--border-subtle)] cursor-pointer">
-                <Upload size={14} /> Restore JSON
+              <label className="inline-flex items-center gap-1.5 px-3 py-2 font-mono text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[#35D07F] cursor-pointer">
+                <Upload size={13} /> RESTORE_JSON
                 <input
                   type="file"
                   accept="application/json"
