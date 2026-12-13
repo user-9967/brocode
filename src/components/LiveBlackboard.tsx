@@ -173,7 +173,7 @@ export function LiveBlackboard({
               {lineCount} LINES • {wordCount} WORDS
             </span>
           </div>
-          <span className="text-[#35D07F]">● AUTO_SAVED // MULTI-USER</span>
+          <span className="text-[var(--text-muted)]">PERMANENT_ARCHIVE</span>
         </div>
       </div>
 

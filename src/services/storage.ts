@@ -164,10 +164,19 @@ export function saveGeminiKey(key: string): void {
 export function loadFirebaseConfig(): { config: FirebaseConfig | null; groupId: string } {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.FIREBASE_CONFIG);
-    if (!raw) return { config: null, groupId: 'brocode-main' };
-    return JSON.parse(raw) as { config: FirebaseConfig | null; groupId: string };
+    if (raw) {
+      return JSON.parse(raw) as { config: FirebaseConfig | null; groupId: string };
+    }
+    const envCfg = import.meta.env.VITE_FIREBASE_CONFIG as string | undefined;
+    if (envCfg) {
+      return {
+        config: JSON.parse(envCfg) as FirebaseConfig,
+        groupId: (import.meta.env.VITE_FIREBASE_GROUP as string | undefined) || 'brocode-cb108',
+      };
+    }
+    return { config: null, groupId: 'brocode-cb108' };
   } catch {
-    return { config: null, groupId: 'brocode-main' };
+    return { config: null, groupId: 'brocode-cb108' };
   }
 }
 

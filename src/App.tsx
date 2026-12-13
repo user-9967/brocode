@@ -321,13 +321,6 @@ export function App() {
               <div className="font-mono text-xs sm:text-sm font-bold tracking-wider uppercase">
                 BROCODE // MISSION VAULT
               </div>
-              <div className="font-mono text-[10px] text-[var(--text-secondary)] flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-[#35D07F]">
-                  ● {cloudStatus === 'connected' ? 'LIVE_CLOUD' : 'LOCAL_SYNC'}
-                </span>
-                <span>•</span>
-                <span>CREW: {workspace.members.length}</span>
-              </div>
             </div>
           </div>
 
@@ -486,7 +479,7 @@ export function App() {
               <div className="md:col-span-5 grid grid-cols-2 gap-2.5">
                 <div className="p-3 bg-[#FF4F00] text-white">
                   <div className="font-mono text-[10px] uppercase opacity-90">
-                    RECORDS_ONLINE
+                    VAULT_RECORDS
                   </div>
                   <div className="font-mono text-2xl font-bold leading-tight mt-0.5">
                     {workspace.items.length}
@@ -652,6 +645,18 @@ export function App() {
           </>
         )}
       </main>
+
+      {/* Footer */}
+      <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 sm:px-6 py-4">
+        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center gap-2.5 font-mono text-xs text-[var(--text-secondary)]">
+          <span>© 2026 Built by</span>
+          <span className="font-bold text-[var(--text-primary)]">Ismail Shah</span>
+          <span>·</span>
+          <span className="px-3 py-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold text-[11px]">
+            IB products
+          </span>
+        </div>
+      </footer>
 
       {/* Modals & Drawers */}
       <OnboardingModal

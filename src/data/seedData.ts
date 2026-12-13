@@ -1,41 +1,23 @@
 import type { AuthorStamp, Subject, UserProfile, VaultItem } from '../types';
 
-const seedAuthorA: AuthorStamp = {
+const seedIsmail: AuthorStamp = {
   userId: 'seed-ismail',
   name: 'Ismail',
   avatarType: 'icon',
   avatarValue: 'terminal',
-  color: '#6366f1',
+  color: '#FF4F00',
   timestamp: '2026-10-12T09:30:00.000Z',
-};
-
-const seedAuthorB: AuthorStamp = {
-  userId: 'seed-aisha',
-  name: 'Aisha',
-  avatarType: 'icon',
-  avatarValue: 'atom',
-  color: '#10b981',
-  timestamp: '2026-10-14T14:15:00.000Z',
 };
 
 export const SEED_MEMBERS: UserProfile[] = [
   {
     id: 'seed-ismail',
     name: 'Ismail',
-    role: 'Lab & Code Lead',
+    role: 'Founder • IB products',
     avatarType: 'icon',
     avatarValue: 'terminal',
-    color: '#6366f1',
+    color: '#FF4F00',
     joinedAt: '2026-10-12T09:30:00.000Z',
-  },
-  {
-    id: 'seed-aisha',
-    name: 'Aisha',
-    role: 'Syllabus & Notes Lead',
-    avatarType: 'icon',
-    avatarValue: 'atom',
-    color: '#10b981',
-    joinedAt: '2026-10-14T14:15:00.000Z',
   },
 ];
 
@@ -46,9 +28,9 @@ export const SEED_SUBJECTS: Subject[] = [
     code: 'CS301',
     semester: 'Semester 3',
     credits: 4,
-    color: '#6366f1',
+    color: '#FF4F00',
     icon: 'binary',
-    createdBy: seedAuthorA,
+    createdBy: seedIsmail,
   },
   {
     id: 'sub-os',
@@ -56,9 +38,9 @@ export const SEED_SUBJECTS: Subject[] = [
     code: 'CS302',
     semester: 'Semester 3',
     credits: 4,
-    color: '#06b6d4',
+    color: '#38BDF8',
     icon: 'cpu',
-    createdBy: seedAuthorB,
+    createdBy: seedIsmail,
   },
   {
     id: 'sub-dbms',
@@ -66,9 +48,9 @@ export const SEED_SUBJECTS: Subject[] = [
     code: 'CS303',
     semester: 'Semester 3',
     credits: 3,
-    color: '#f59e0b',
+    color: '#35D07F',
     icon: 'database',
-    createdBy: seedAuthorA,
+    createdBy: seedIsmail,
   },
 ];
 
@@ -80,18 +62,19 @@ export const SEED_ITEMS: VaultItem[] = [
     semester: 'Semester 3',
     unit: 'Unit 1: Trees & Graphs',
     title: 'AVL Trees, B-Trees & Graph Traversals',
-    summary: 'Complete Unit 1 syllabus covering height-balanced trees, rotations, BFS, DFS, and Dijkstra shortest path.',
+    summary:
+      'Complete Unit 1 syllabus covering height-balanced trees, rotations, BFS, DFS, and Dijkstra shortest path.',
     markdown:
       '### Syllabus Topics\n- Binary Search Trees & AVL Rotations (LL, RR, LR, RL)\n- Red-Black Trees & B-Tree insertion/deletion\n- Graph Representations (Adjacency Matrix vs List)\n- BFS, DFS, Topological Sort\n- Minimum Spanning Tree (Prim & Kruskal) and Dijkstra\n\n### Reference Books\n- Cormen (CLRS) — *Introduction to Algorithms*\n- Seymour Lipschutz — *Data Structures*',
     codeBlocks: [],
     tags: ['Midterm', 'High-Weightage', 'Trees', 'Graphs'],
     isPinned: true,
     status: 'in-progress',
-    createdBy: seedAuthorB,
-    lastEditedBy: seedAuthorB,
+    createdBy: seedIsmail,
+    lastEditedBy: seedIsmail,
     editHistory: [
       {
-        ...seedAuthorB,
+        ...seedIsmail,
         action: 'created',
         summary: 'Added Unit 1 official syllabus & reference books',
       },
@@ -104,7 +87,8 @@ export const SEED_ITEMS: VaultItem[] = [
     semester: 'Semester 3',
     unit: 'Lab 4: Divide & Conquer',
     title: 'Merge Sort & Quick Sort Performance Lab',
-    summary: 'C++ implementation and time-complexity comparison of Merge Sort O(n log n) and Quick Sort.',
+    summary:
+      'C++ implementation and time-complexity comparison of Merge Sort O(n log n) and Quick Sort.',
     markdown:
       'Important lab for practical exams. Remember to explain why Merge Sort is stable while standard Quick Sort is in-place.',
     codeBlocks: [
@@ -142,7 +126,8 @@ void mergeSort(vector<int>& arr, int l, int r) {
       apparatus: 'GCC / G++ Compiler, VS Code, C++17 Standard Library',
       algorithm:
         '1. Divide the array into two halves until subarray size is 1.\n2. Recursively sort both halves.\n3. Merge the two sorted halves using two pointers in O(n) time.',
-      sampleOutput: 'Input: [38, 27, 43, 3, 9, 82, 10]\nSorted: [3, 9, 10, 27, 38, 43, 82]',
+      sampleOutput:
+        'Input: [38, 27, 43, 3, 9, 82, 10]\nSorted: [3, 9, 10, 27, 38, 43, 82]',
       vivaQuestions: [
         'Why is Merge Sort preferred for linked lists?',
         'What is the worst-case space complexity of Merge Sort?',
@@ -152,11 +137,11 @@ void mergeSort(vector<int>& arr, int l, int r) {
     tags: ['Lab-Exam', 'Sorting', 'C++', 'Viva'],
     isPinned: true,
     status: 'mastered',
-    createdBy: seedAuthorA,
-    lastEditedBy: seedAuthorA,
+    createdBy: seedIsmail,
+    lastEditedBy: seedIsmail,
     editHistory: [
       {
-        ...seedAuthorA,
+        ...seedIsmail,
         action: 'created',
         summary: 'Uploaded Merge Sort C++ lab code & viva questions',
       },
@@ -169,25 +154,21 @@ void mergeSort(vector<int>& arr, int l, int r) {
     semester: 'Semester 3',
     unit: 'Unit 3: Deadlocks',
     title: 'Deadlock Conditions & Banker’s Algorithm',
-    summary: 'Concise exam notes on the 4 Coffman conditions and how Banker’s Algorithm checks safe states.',
+    summary:
+      'Concise exam notes on the 4 Coffman conditions and how Banker’s Algorithm checks safe states.',
     markdown:
       '### 4 Necessary Conditions (Coffman)\n1. **Mutual Exclusion** — At least one resource is non-shareable.\n2. **Hold and Wait** — Process holds a resource while waiting for another.\n3. **No Preemption** — Resources cannot be forcibly taken away.\n4. **Circular Wait** — Closed chain of processes waiting on each other.\n\n### Banker’s Algorithm Key Formula\n`Need[i][j] = Max[i][j] - Allocation[i][j]`\nA state is **safe** if there exists a sequence `<P1, P2, ..., Pn>` where every process can finish with `Work + Allocation`.',
     codeBlocks: [],
     tags: ['Exam-Important', 'Deadlocks', 'Unit-3'],
     isPinned: false,
     status: 'in-progress',
-    createdBy: seedAuthorB,
-    lastEditedBy: seedAuthorA,
+    createdBy: seedIsmail,
+    lastEditedBy: seedIsmail,
     editHistory: [
       {
-        ...seedAuthorB,
+        ...seedIsmail,
         action: 'created',
-        summary: 'Created Deadlocks summary notes',
-      },
-      {
-        ...seedAuthorA,
-        action: 'edited',
-        summary: 'Added Banker’s Algorithm Need formula',
+        summary: 'Created Deadlocks & Banker’s Algorithm notes',
       },
     ],
   },
@@ -198,7 +179,8 @@ void mergeSort(vector<int>& arr, int l, int r) {
     semester: 'Semester 3',
     unit: 'Unit 2: SQL & Joins',
     title: 'SQL Joins, Group By & Window Functions Cheatsheet',
-    summary: 'Ready-to-paste SQL queries for lab practicals: INNER/LEFT JOIN, HAVING, and RANK().',
+    summary:
+      'Ready-to-paste SQL queries for lab practicals: INNER/LEFT JOIN, HAVING, and RANK().',
     markdown: 'Use these queries for DBMS Lab 3 & 4 practical tests.',
     codeBlocks: [
       {
@@ -221,11 +203,11 @@ HAVING AVG(gpa) > 3.5;`,
     tags: ['SQL', 'Lab-Cheatsheet', 'Joins'],
     isPinned: false,
     status: 'mastered',
-    createdBy: seedAuthorA,
-    lastEditedBy: seedAuthorA,
+    createdBy: seedIsmail,
+    lastEditedBy: seedIsmail,
     editHistory: [
       {
-        ...seedAuthorA,
+        ...seedIsmail,
         action: 'created',
         summary: 'Added SQL window function & HAVING cheatsheet',
       },
