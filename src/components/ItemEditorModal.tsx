@@ -1,0 +1,465 @@
+import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { Plus, Sparkles, Trash2, X } from 'lucide-react';
+import type {
+  CodeBlock,
+  ItemType,
+  LabFields,
+  Subject,
+  UserProfile,
+  VaultItem,
+} from '../types';
+import { aiAutoTagAndSummarize } from '../services/ai';
+
+interface ItemEditorModalProps {
+  open: boolean;
+  editingItem: VaultItem | null;
+  defaultType?: ItemType;
+  subjects: Subject[];
+  currentUser: UserProfile;
+  geminiKey: string;
+  onClose: () => void;
+  onSave: (item: VaultItem) => void;
+}
+
+const LANGUAGES = ['cpp', 'python', 'java', 'c', 'javascript', 'typescript', 'sql', 'bash'];
+
+export function ItemEditorModal({
+  open,
+  editingItem,
+  defaultType = 'note',
+  subjects,
+  currentUser,
+  geminiKey,
+  onClose,
+  onSave,
+}: ItemEditorModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const [type, setType] = useState<ItemType>(editingItem?.type ?? defaultType);
+  const [subjectId, setSubjectId] = useState<string>(
+    editingItem?.subjectId ?? subjects[0]?.id ?? ''
+  );
+  const [unit, setUnit] = useState(editingItem?.unit ?? 'Unit 1');
+  const [title, setTitle] = useState(editingItem?.title ?? '');
+  const [summary, setSummary] = useState(editingItem?.summary ?? '');
+  const [markdown, setMarkdown] = useState(editingItem?.markdown ?? '');
+  const [tagsInput, setTagsInput] = useState(editingItem?.tags.join(', ') ?? '');
+  const [status, setStatus] = useState<'not-started' | 'in-progress' | 'mastered'>(
+    editingItem?.status ?? 'in-progress'
+  );
+  const [codeBlocks, setCodeBlocks] = useState<CodeBlock[]>(
+    editingItem?.codeBlocks ?? []
+  );
+  const [labFields, setLabFields] = useState<LabFields>(
+    editingItem?.labFields ?? {
+      aim: '',
+      apparatus: '',
+      algorithm: '',
+      sampleOutput: '',
+      vivaQuestions: [],
+    }
+  );
+  const [vivaInput, setVivaInput] = useState(
+    editingItem?.labFields?.vivaQuestions.join('\n') ?? ''
+  );
+  const [aiLoading, setAiLoading] = useState(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    else if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  const handleAddCodeBlock = () => {
+    setCodeBlocks((prev) => [
+      ...prev,
+      {
+        id: `cb-${Date.now().toString(36)}`,
+        filename: `snippet_${prev.length + 1}.cpp`,
+        language: 'cpp',
+        code: '',
+      },
+    ]);
+  };
+
+  const handleAIAutoFill = async () => {
+    if (!title.trim() && !markdown.trim()) return;
+    setAiLoading(true);
+    const combined = [
+      markdown,
+      labFields.aim,
+      labFields.algorithm,
+      codeBlocks.map((c) => c.code).join('\n'),
+    ].join('\n');
+    const result = await aiAutoTagAndSummarize(geminiKey, title, combined);
+    setAiLoading(false);
+    if (result) {
+      setSummary(result.summary);
+      setTagsInput(result.tags.join(', '));
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+
+    const now = new Date().toISOString();
+    const subject = subjects.find((s) => s.id === subjectId);
+    const stamp = {
+      userId: currentUser.id,
+      name: currentUser.name,
+      avatarType: currentUser.avatarType,
+      avatarValue: currentUser.avatarValue,
+      color: currentUser.color,
+      timestamp: now,
+    };
+
+    const cleanedTags = tagsInput
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    const cleanedCode = codeBlocks.filter((c) => c.code.trim().length > 0);
+    const cleanedViva = vivaInput
+      .split('\n')
+      .map((q) => q.trim())
+      .filter(Boolean);
+
+    const nextItem: VaultItem = {
+      id: editingItem?.id ?? `item-${Date.now().toString(36)}`,
+      type,
+      subjectId,
+      semester: subject?.semester ?? 'Semester 3',
+      unit: unit.trim() || 'General',
+      title: title.trim(),
+      summary: summary.trim(),
+      markdown: markdown.trim(),
+      codeBlocks: cleanedCode,
+      labFields:
+        type === 'lab'
+          ? {
+              ...labFields,
+              vivaQuestions: cleanedViva,
+            }
+          : undefined,
+      tags: cleanedTags,
+      isPinned: editingItem?.isPinned ?? false,
+      status,
+      createdBy: editingItem?.createdBy ?? stamp,
+      lastEditedBy: stamp,
+      editHistory: [
+        ...(editingItem?.editHistory ?? []),
+        {
+          ...stamp,
+          action: editingItem ? 'edited' : 'created',
+          summary: editingItem ? `Updated ${type} entry` : `Created ${type} entry`,
+        },
+      ],
+    };
+
+    onSave(nextItem);
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="editor-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        className="w-[min(95vw,760px)] max-h-[90dvh] flex flex-col rounded-2xl glass-panel shadow-2xl overflow-hidden"
+      >
+        <div className="p-5 border-b border-[var(--border-subtle)] flex items-center justify-between">
+          <h1 id="editor-title" className="text-lg font-bold">
+            {editingItem ? 'Edit Vault Entry' : 'Add to Group Vault'}
+          </h1>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close editor"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4">
+          {/* Type Selector */}
+          <div className="grid grid-cols-4 gap-2">
+            {(['syllabus', 'note', 'code', 'lab'] as ItemType[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setType(t)}
+                className={`py-2 px-3 rounded-xl text-xs font-semibold capitalize border transition-all cursor-pointer ${
+                  type === t
+                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
+                    : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {t === 'lab' ? 'Lab Experiment' : t}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                Subject
+              </label>
+              <select
+                value={subjectId}
+                onChange={(e) => setSubjectId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              >
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code} — {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                Unit / Lab Number
+              </label>
+              <input
+                type="text"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                placeholder="e.g., Unit 2 or Lab 5"
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                Prep Status
+              </label>
+              <select
+                value={status}
+                onChange={(e) =>
+                  setStatus(e.target.value as 'not-started' | 'in-progress' | 'mastered')
+                }
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              >
+                <option value="not-started">Not Started</option>
+                <option value="in-progress">In Progress</option>
+                <option value="mastered">Mastered / Ready</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              Title *
+            </label>
+            <input
+              type="text"
+              required
+              autoFocus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g., Dijkstra Shortest Path Lab or Unit 3 OS Notes"
+              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+            />
+          </div>
+
+          {/* Lab-specific fields */}
+          {type === 'lab' && (
+            <div className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                Laboratory Details
+              </div>
+              <input
+                type="text"
+                value={labFields.aim}
+                onChange={(e) => setLabFields({ ...labFields, aim: e.target.value })}
+                placeholder="Aim / Objective of the experiment"
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              />
+              <input
+                type="text"
+                value={labFields.apparatus}
+                onChange={(e) => setLabFields({ ...labFields, apparatus: e.target.value })}
+                placeholder="Apparatus / Compiler / Software needed"
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              />
+              <textarea
+                rows={3}
+                value={labFields.algorithm}
+                onChange={(e) => setLabFields({ ...labFields, algorithm: e.target.value })}
+                placeholder="Algorithm / Step-by-step procedure..."
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              />
+              <textarea
+                rows={2}
+                value={labFields.sampleOutput}
+                onChange={(e) =>
+                  setLabFields({ ...labFields, sampleOutput: e.target.value })
+                }
+                placeholder="Sample Input / Output..."
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm font-mono"
+              />
+              <textarea
+                rows={2}
+                value={vivaInput}
+                onChange={(e) => setVivaInput(e.target.value)}
+                placeholder="Viva Questions (one per line)..."
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              Notes / Syllabus Topics (Markdown supported)
+            </label>
+            <textarea
+              rows={5}
+              value={markdown}
+              onChange={(e) => setMarkdown(e.target.value)}
+              placeholder="Paste syllabus topics, lecture notes, formulas, or exam tips..."
+              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+            />
+          </div>
+
+          {/* Code Snippets Section */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-[var(--text-secondary)]">
+                Code Snippets ({codeBlocks.length})
+              </label>
+              <button
+                type="button"
+                onClick={handleAddCodeBlock}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 cursor-pointer"
+              >
+                <Plus size={13} /> Paste Code Block
+              </button>
+            </div>
+
+            {codeBlocks.map((cb, idx) => (
+              <div
+                key={cb.id}
+                className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2"
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={cb.filename}
+                    onChange={(e) => {
+                      const next = [...codeBlocks];
+                      next[idx] = { ...cb, filename: e.target.value };
+                      setCodeBlocks(next);
+                    }}
+                    placeholder="filename.cpp"
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono"
+                  />
+                  <select
+                    value={cb.language}
+                    onChange={(e) => {
+                      const next = [...codeBlocks];
+                      next[idx] = { ...cb, language: e.target.value };
+                      setCodeBlocks(next);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono"
+                  >
+                    {LANGUAGES.map((lang) => (
+                      <option key={lang} value={lang}>
+                        {lang}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCodeBlocks(codeBlocks.filter((item) => item.id !== cb.id))
+                    }
+                    className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15 cursor-pointer"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+                <textarea
+                  rows={6}
+                  value={cb.code}
+                  onChange={(e) => {
+                    const next = [...codeBlocks];
+                    next[idx] = { ...cb, code: e.target.value };
+                    setCodeBlocks(next);
+                  }}
+                  placeholder="Paste your C/C++/Python/Java/SQL code here..."
+                  className="w-full px-3 py-2 rounded-lg bg-[#0d1117] text-slate-100 border border-white/10 text-xs font-mono"
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* Summary & Tags + AI Helper */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-medium text-[var(--text-secondary)]">
+                  Short Summary
+                </label>
+                {geminiKey && (
+                  <button
+                    type="button"
+                    onClick={handleAIAutoFill}
+                    disabled={aiLoading}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 cursor-pointer"
+                  >
+                    <Sparkles size={11} />
+                    {aiLoading ? 'Generating...' : 'AI Auto-Fill'}
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+                placeholder="1-line summary for quick scanning"
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                Tags (comma-separated)
+              </label>
+              <input
+                type="text"
+                value={tagsInput}
+                onChange={(e) => setTagsInput(e.target.value)}
+                placeholder="Midterm, Viva, Sorting, Important"
+                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-sm font-medium bg-[var(--bg-elevated)] hover:opacity-85 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-500/25 cursor-pointer"
+            >
+              {editingItem ? 'Save Changes' : 'Publish to Group Vault'}
+            </button>
+          </div>
+        </form>
+      </motion.div>
+    </dialog>
+  );
+}

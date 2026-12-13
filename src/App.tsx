@@ -1,0 +1,821 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  BookOpen,
+  Code2,
+  FileText,
+  FlaskConical,
+  FolderPlus,
+  FolderUp,
+  Lock,
+  PenTool,
+  Pin,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+} from 'lucide-react';
+import type { Unsubscribe } from 'firebase/firestore';
+import type {
+  FirebaseConfig,
+  ItemType,
+  LiveBlackboardState,
+  Subject,
+  ThemePreference,
+  UserProfile,
+  VaultItem,
+  WorkspaceState,
+} from './types';
+import {
+  applyThemePreference,
+  broadcastWorkspaceUpdate,
+  connectFirebaseSync,
+  deleteItemFromCloud,
+  getDefaultWorkspace,
+  getThemePreference,
+  loadCurrentUser,
+  loadFirebaseConfig,
+  loadGeminiKey,
+  loadWorkspace,
+  saveCurrentUser,
+  saveFirebaseConfig,
+  saveGeminiKey,
+  saveWorkspaceLocal,
+  subscribeLocalBroadcast,
+  syncBlackboardToCloud,
+  syncItemToCloud,
+  syncMemberToCloud,
+  syncSubjectToCloud,
+} from './services/storage';
+import { AuthorChip, CleanAvatarBadge } from './components/AvatarBadge';
+import { OnboardingModal } from './components/OnboardingModal';
+import { ItemDetailModal } from './components/ItemDetailModal';
+import { ItemEditorModal } from './components/ItemEditorModal';
+import { CommandSearchModal } from './components/CommandSearchModal';
+import { AIAssistantDrawer } from './components/AIAssistantDrawer';
+import { SettingsModal } from './components/SettingsModal';
+import { SubjectModal } from './components/SubjectModal';
+import { LiveBlackboard } from './components/LiveBlackboard';
+import { FolderUploadModal } from './components/FolderUploadModal';
+import { AccessGate } from './components/AccessGate';
+
+type WorkspaceMode = 'vault' | 'blackboard';
+type FilterTab = 'all' | ItemType;
+
+const TYPE_META: Record<
+  ItemType,
+  { label: string; Icon: typeof BookOpen; accent: string }
+> = {
+  syllabus: { label: 'SYLLABUS', Icon: BookOpen, accent: 'text-[#38BDF8]' },
+  note: { label: 'NOTE', Icon: FileText, accent: 'text-[#EDEAE0]' },
+  code: { label: 'CODE', Icon: Code2, accent: 'text-[#35D07F]' },
+  lab: { label: 'LAB_VAULT', Icon: FlaskConical, accent: 'text-[#FF4F00]' },
+};
+
+export function App() {
+  const [unlocked, setUnlocked] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('brocode_unlocked_cb108') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [workspace, setWorkspace] = useState<WorkspaceState>(() => loadWorkspace());
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() =>
+    loadCurrentUser()
+  );
+  const [theme, setTheme] = useState<ThemePreference>(() => getThemePreference());
+  const [geminiKey, setGeminiKey] = useState<string>(() => loadGeminiKey());
+  const [fbState, setFbState] = useState(() => loadFirebaseConfig());
+  const [cloudStatus, setCloudStatus] = useState<'local' | 'connected' | 'error'>(
+    'local'
+  );
+  const [cloudError, setCloudError] = useState<string>('');
+  const [storageWarning, setStorageWarning] = useState<string>('');
+  const unsubRef = useRef<Unsubscribe | null>(null);
+  const boardTimerRef = useRef<number | null>(null);
+
+  // Simple 2-mode Mission Control navigation
+  const [mode, setMode] = useState<WorkspaceMode>('vault');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<FilterTab>('all');
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+
+  // Modals & drawers
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
+    () => !loadCurrentUser()
+  );
+  const [viewingItem, setViewingItem] = useState<VaultItem | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<VaultItem | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiFocusItem, setAiFocusItem] = useState<VaultItem | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [subjectModalOpen, setSubjectModalOpen] = useState(false);
+  const [folderUploadOpen, setFolderUploadOpen] = useState(false);
+
+  const updateWorkspace = (updater: (prev: WorkspaceState) => WorkspaceState) => {
+    setWorkspace((prev) => {
+      const next = updater(prev);
+      const res = saveWorkspaceLocal(next);
+      if (!res.ok) setStorageWarning(res.error ?? 'Storage quota exceeded');
+      else if (storageWarning) setStorageWarning('');
+      broadcastWorkspaceUpdate(next);
+      return next;
+    });
+  };
+
+  // Multi-tab instant sync (BroadcastChannel + storage events)
+  useEffect(() => {
+    return subscribeLocalBroadcast((incoming) => {
+      setWorkspace(incoming);
+    });
+  }, []);
+
+  // Firebase persistent granular subcollection sync
+  useEffect(() => {
+    const config = fbState.config;
+    const groupId = fbState.groupId;
+    if (!config) return;
+    let active = true;
+    connectFirebaseSync(
+      config,
+      groupId,
+      loadWorkspace(),
+      (patch) => {
+        if (!active) return;
+        setWorkspace((prev) => {
+          const next = { ...prev, ...patch };
+          saveWorkspaceLocal(next);
+          return next;
+        });
+      },
+      (status, msg) => {
+        if (!active) return;
+        setCloudStatus(status);
+        setCloudError(msg ?? '');
+      }
+    ).then((unsub) => {
+      unsubRef.current = unsub;
+    });
+    return () => {
+      active = false;
+      unsubRef.current?.();
+    };
+  }, [fbState.config, fbState.groupId]);
+
+  // Ctrl+K / Cmd+K search shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const subjectMap = useMemo(
+    () => new Map(workspace.subjects.map((s) => [s.id, s])),
+    [workspace.subjects]
+  );
+
+  const filteredItems = useMemo(() => {
+    return workspace.items
+      .filter((item) => {
+        if (selectedSubjectId !== 'all' && item.subjectId !== selectedSubjectId) {
+          return false;
+        }
+        if (activeTab !== 'all' && item.type !== activeTab) return false;
+        if (pinnedOnly && !item.isPinned) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+        return (
+          new Date(b.lastEditedBy.timestamp).getTime() -
+          new Date(a.lastEditedBy.timestamp).getTime()
+        );
+      });
+  }, [workspace.items, selectedSubjectId, activeTab, pinnedOnly]);
+
+  const blackboardState: LiveBlackboardState =
+    workspace.blackboard ?? getDefaultWorkspace().blackboard!;
+
+  const handleSaveUser = (user: UserProfile) => {
+    setCurrentUser(user);
+    saveCurrentUser(user);
+    updateWorkspace((prev) => {
+      const exists = prev.members.some((m) => m.id === user.id);
+      return {
+        ...prev,
+        members: exists
+          ? prev.members.map((m) => (m.id === user.id ? user : m))
+          : [...prev.members, user],
+      };
+    });
+    if (fbState.config && cloudStatus === 'connected') {
+      syncMemberToCloud(fbState.config, fbState.groupId, user).catch(() => {});
+    }
+    setOnboardingOpen(false);
+  };
+
+  const handleSaveItem = (item: VaultItem) => {
+    updateWorkspace((prev) => {
+      const exists = prev.items.some((i) => i.id === item.id);
+      return {
+        ...prev,
+        items: exists
+          ? prev.items.map((i) => (i.id === item.id ? item : i))
+          : [item, ...prev.items],
+      };
+    });
+    if (fbState.config && cloudStatus === 'connected') {
+      syncItemToCloud(fbState.config, fbState.groupId, item).catch(() => {});
+    }
+    setEditorOpen(false);
+    setEditingItem(null);
+    if (viewingItem?.id === item.id) setViewingItem(item);
+  };
+
+  const handlePublishBoardNote = (noteText: string, title?: string) => {
+    if (!currentUser) return;
+    const stamp = {
+      userId: currentUser.id,
+      name: currentUser.name,
+      avatarType: currentUser.avatarType,
+      avatarValue: currentUser.avatarValue,
+      color: currentUser.color,
+      timestamp: new Date().toISOString(),
+    };
+    setEditingItem({
+      id: `item-${Date.now().toString(36)}`,
+      type: 'note',
+      subjectId: workspace.subjects[0]?.id ?? '',
+      semester: 'Semester 3',
+      unit: 'Live Lecture',
+      title: title?.trim() || 'Blackboard Lecture Note',
+      summary: 'Captured from Live Blackboard',
+      markdown: noteText,
+      codeBlocks: [],
+      tags: ['Live-Note'],
+      isPinned: false,
+      status: 'in-progress',
+      createdBy: stamp,
+      lastEditedBy: stamp,
+      editHistory: [{ ...stamp, action: 'created', summary: 'Saved from Live Blackboard' }],
+    });
+    setEditorOpen(true);
+  };
+
+  const handleConnectCloud = async (config: FirebaseConfig, groupId: string) => {
+    saveFirebaseConfig(config, groupId);
+    setFbState({ config, groupId });
+    unsubRef.current?.();
+    const unsub = await connectFirebaseSync(
+      config,
+      groupId,
+      workspace,
+      (patch) => {
+        setWorkspace((prev) => {
+          const next = { ...prev, ...patch };
+          saveWorkspaceLocal(next);
+          return next;
+        });
+      },
+      (status, msg) => {
+        setCloudStatus(status);
+        setCloudError(msg ?? '');
+      }
+    );
+    unsubRef.current = unsub;
+  };
+
+  if (!unlocked) {
+    return (
+      <AccessGate
+        onUnlock={() => {
+          try {
+            sessionStorage.setItem('brocode_unlocked_cb108', '1');
+          } catch {
+            // Ignore
+          }
+          setUnlocked(true);
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-dvh flex flex-col">
+      {/* Top NASA Telemetry Header */}
+      <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 bg-[#FF4F00] text-white font-mono font-bold text-sm flex items-center justify-center">
+              NX
+            </div>
+            <div>
+              <div className="font-mono text-xs sm:text-sm font-bold tracking-wider uppercase">
+                BROCODE // MISSION VAULT
+              </div>
+              <div className="font-mono text-[10px] text-[var(--text-secondary)] flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 text-[#35D07F]">
+                  ● {cloudStatus === 'connected' ? 'LIVE_CLOUD' : 'LOCAL_SYNC'}
+                </span>
+                <span>•</span>
+                <span>CREW: {workspace.members.length}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Primary 2-Mode Switcher */}
+          <nav className="flex items-center border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
+            <button
+              type="button"
+              onClick={() => setMode('vault')}
+              className={`px-3 py-1.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                mode === 'vault'
+                  ? 'bg-[#FF4F00] text-white'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              01 // VAULT
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('blackboard')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                mode === 'blackboard'
+                  ? 'bg-[#FF4F00] text-white'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <PenTool size={12} />
+              02 // LIVE BOARD
+            </button>
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="inline-flex items-center gap-2 px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[#FF4F00] font-mono text-xs text-[var(--text-secondary)] cursor-pointer"
+          >
+            <Search size={13} />
+            <span className="hidden sm:inline">SEARCH</span>
+            <kbd className="text-[10px] px-1 bg-[var(--bg-elevated)]">⌘K</kbd>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAiFocusItem(null);
+              setAiOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[#35D07F] font-mono text-xs text-[#35D07F] cursor-pointer"
+          >
+            <Sparkles size={13} />
+            <span className="hidden sm:inline">AI_ASSIST</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFolderUploadOpen(true)}
+            title="Upload an entire folder of code or notes"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[#FF4F00] font-mono text-xs text-[var(--text-primary)] cursor-pointer"
+          >
+            <FolderUp size={13} className="text-[#FF4F00]" />
+            <span className="hidden sm:inline">FOLDER_UP</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingItem(null);
+              setEditorOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FF4F00] hover:bg-[#e04600] text-white font-mono text-xs font-bold cursor-pointer"
+          >
+            <Plus size={14} />
+            ADD_ENTRY
+          </button>
+
+          {currentUser && (
+            <button
+              type="button"
+              onClick={() => setOnboardingOpen(true)}
+              title={`Active Crew: ${currentUser.name} (Click to switch)`}
+              className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] cursor-pointer"
+            >
+              <CleanAvatarBadge user={currentUser} size="xs" />
+              <span className="font-mono text-xs hidden md:inline">
+                {currentUser.name}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Settings"
+            className="p-2 border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] cursor-pointer"
+          >
+            <Settings size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                sessionStorage.removeItem('brocode_unlocked_cb108');
+              } catch {
+                // Ignore
+              }
+              setUnlocked(false);
+            }}
+            title="Lock Vault"
+            aria-label="Lock Vault"
+            className="p-2 border border-[var(--border-subtle)] hover:border-[#FF4F00] text-[var(--text-secondary)] hover:text-[#FF4F00] cursor-pointer"
+          >
+            <Lock size={15} />
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto p-4 sm:p-6 space-y-5">
+        {storageWarning && (
+          <div className="p-3 border border-[#FF4F00] bg-[#FF4F00]/10 font-mono text-xs text-[#FF4F00]">
+            STORAGE_WARNING // {storageWarning}
+          </div>
+        )}
+        {mode === 'blackboard' && currentUser ? (
+          <LiveBlackboard
+            board={blackboardState}
+            currentUser={currentUser}
+            onUpdateBoard={(nextBoard) => {
+              updateWorkspace((prev) => ({ ...prev, blackboard: nextBoard }));
+              if (fbState.config && cloudStatus === 'connected') {
+                if (boardTimerRef.current) window.clearTimeout(boardTimerRef.current);
+                boardTimerRef.current = window.setTimeout(() => {
+                  syncBlackboardToCloud(fbState.config!, fbState.groupId, nextBoard).catch(() => {});
+                }, 400);
+              }
+            }}
+            onPublishNoteToVault={handlePublishBoardNote}
+          />
+        ) : (
+          <>
+            {/* NX-108 Telemetry Hero Strip */}
+            <section className="telemetry-panel telemetry-reticle p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+              <div className="md:col-span-7 space-y-1">
+                <div className="font-mono text-[10px] tracking-widest uppercase text-[var(--text-secondary)] flex items-center gap-2">
+                  <span className="text-[#FF4F00]">■</span>
+                  <span>UNIT CB-108 // PERMANENT ACADEMIC VAULT</span>
+                </div>
+                <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
+                  BROCODE TELEMETRY VAULT
+                </h1>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Syllabus, lecture notes, code snippets & laboratory records synced for your crew.
+                </p>
+              </div>
+              <div className="md:col-span-5 grid grid-cols-2 gap-2.5">
+                <div className="p-3 bg-[#FF4F00] text-white">
+                  <div className="font-mono text-[10px] uppercase opacity-90">
+                    RECORDS_ONLINE
+                  </div>
+                  <div className="font-mono text-2xl font-bold leading-tight mt-0.5">
+                    {workspace.items.length}
+                  </div>
+                  <div className="font-mono text-[10px] opacity-90">
+                    {workspace.subjects.length} SUBJECTS
+                  </div>
+                </div>
+                <div className="p-3 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex flex-col justify-between">
+                  <div className="font-mono text-[10px] text-[var(--text-muted)]">
+                    SYSTEM_STATUS
+                  </div>
+                  <div className="font-mono text-xs font-bold text-[#35D07F]">
+                    ● READY // CB108
+                  </div>
+                  <div className="hazard-stripe h-1.5 w-full mt-1" />
+                </div>
+              </div>
+            </section>
+
+            {/* Simple Filter Bar: Subjects + Type Tabs */}
+            <div className="telemetry-panel p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              {/* Subject Pills */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubjectId('all')}
+                  className={`px-2.5 py-1 font-mono text-xs border cursor-pointer ${
+                    selectedSubjectId === 'all'
+                      ? 'bg-[#EDEAE0] text-[#161A1E] border-[#EDEAE0] font-bold'
+                      : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  ALL_SUBJECTS ({workspace.items.length})
+                </button>
+                {workspace.subjects.map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setSelectedSubjectId(sub.id)}
+                    className={`px-2.5 py-1 font-mono text-xs border cursor-pointer ${
+                      selectedSubjectId === sub.id
+                        ? 'bg-[#EDEAE0] text-[#161A1E] border-[#EDEAE0] font-bold'
+                        : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {sub.code}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setSubjectModalOpen(true)}
+                  title="Add Subject"
+                  className="p-1.5 border border-dashed border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[#FF4F00] cursor-pointer"
+                >
+                  <FolderPlus size={13} />
+                </button>
+              </div>
+
+              {/* Type Filter + Pin */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['all', 'syllabus', 'note', 'code', 'lab'] as FilterTab[]).map(
+                  (tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setActiveTab(tab)}
+                      className={`px-2.5 py-1 font-mono text-xs uppercase border cursor-pointer ${
+                        activeTab === tab
+                          ? 'border-[#FF4F00] text-[#FF4F00] bg-[#FF4F00]/10 font-bold'
+                          : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {tab}
+                    </button>
+                  )
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPinnedOnly((p) => !p)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 font-mono text-xs border cursor-pointer ${
+                    pinnedOnly
+                      ? 'border-[#35D07F] text-[#35D07F] bg-[#35D07F]/10'
+                      : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <Pin size={11} /> PINNED
+                </button>
+              </div>
+            </div>
+
+            {/* Modular 12-Col Telemetry Grid */}
+            {filteredItems.length === 0 ? (
+              <div className="telemetry-panel p-12 text-center space-y-3">
+                <div className="font-mono text-xs text-[#FF4F00]">
+                  STATUS // NO_RECORDS_FOUND
+                </div>
+                <p className="text-sm text-[var(--text-secondary)]">
+                  Add syllabus topics, notes, code snippets, or lab experiments to your permanent vault.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <AnimatePresence mode="popLayout">
+                  {filteredItems.map((item) => {
+                    const sub = subjectMap.get(item.subjectId);
+                    const meta = TYPE_META[item.type];
+                    const Icon = meta.Icon;
+                    return (
+                      <motion.article
+                        key={item.id}
+                        layout
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                        whileHover={{ y: -2 }}
+                        onClick={() => setViewingItem(item)}
+                        className="telemetry-panel telemetry-reticle p-4 flex flex-col justify-between gap-4 hover:border-[#FF4F00] transition-colors cursor-pointer"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-[var(--border-subtle)]">
+                            <span
+                              className={`inline-flex items-center gap-1.5 font-mono text-[11px] font-bold ${meta.accent}`}
+                            >
+                              <Icon size={12} />
+                              {meta.label}
+                            </span>
+                            <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)]">
+                              {sub && <span>{sub.code}</span>}
+                              {item.isPinned && (
+                                <Pin size={12} className="text-[#FF4F00]" />
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="font-mono text-[11px] text-[var(--text-muted)] mb-1">
+                            {item.unit}
+                          </div>
+                          <h3 className="font-display font-bold text-base leading-snug line-clamp-2">
+                            {item.title}
+                          </h3>
+                          {item.summary && (
+                            <p className="text-xs text-[var(--text-secondary)] mt-2 line-clamp-2 leading-relaxed">
+                              {item.summary}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                          <AuthorChip stamp={item.lastEditedBy} />
+                          {item.codeBlocks.length > 0 && (
+                            <span className="font-mono text-[10px] px-1.5 py-0.5 border border-[#35D07F]/40 text-[#35D07F]">
+                              {item.codeBlocks.length} CODE
+                            </span>
+                          )}
+                        </div>
+                      </motion.article>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Modals & Drawers */}
+      <OnboardingModal
+        open={onboardingOpen}
+        canClose={Boolean(currentUser)}
+        groupCode={workspace.groupCode}
+        existingMembers={workspace.members}
+        currentUser={currentUser}
+        onSelectExisting={(user) => {
+          setCurrentUser(user);
+          saveCurrentUser(user);
+          setOnboardingOpen(false);
+        }}
+        onCreateOrUpdateUser={handleSaveUser}
+        onClose={() => setOnboardingOpen(false)}
+      />
+
+      <ItemDetailModal
+        item={viewingItem}
+        subject={viewingItem ? subjectMap.get(viewingItem.subjectId) : undefined}
+        onClose={() => setViewingItem(null)}
+        onEdit={(item) => {
+          setViewingItem(null);
+          setEditingItem(item);
+          setEditorOpen(true);
+        }}
+        onDelete={(id) => {
+          updateWorkspace((prev) => ({
+            ...prev,
+            items: prev.items.filter((i) => i.id !== id),
+          }));
+          if (fbState.config && cloudStatus === 'connected') {
+            deleteItemFromCloud(fbState.config, fbState.groupId, id).catch(() => {});
+          }
+          setViewingItem(null);
+        }}
+        onTogglePin={(id) => {
+          let updated: VaultItem | null = null;
+          updateWorkspace((prev) => ({
+            ...prev,
+            items: prev.items.map((i) => {
+              if (i.id === id) {
+                updated = { ...i, isPinned: !i.isPinned };
+                return updated;
+              }
+              return i;
+            }),
+          }));
+          if (updated && fbState.config && cloudStatus === 'connected') {
+            syncItemToCloud(fbState.config, fbState.groupId, updated).catch(() => {});
+          }
+          setViewingItem((prev) =>
+            prev && prev.id === id ? { ...prev, isPinned: !prev.isPinned } : prev
+          );
+        }}
+        onAskAI={(item) => {
+          setViewingItem(null);
+          setAiFocusItem(item);
+          setAiOpen(true);
+        }}
+      />
+
+      {currentUser && (
+        <>
+          <ItemEditorModal
+            key={editingItem?.id ?? `new-${activeTab}-${editorOpen}`}
+            open={editorOpen}
+            editingItem={editingItem}
+            defaultType={activeTab === 'all' ? 'note' : activeTab}
+            subjects={workspace.subjects}
+            currentUser={currentUser}
+            geminiKey={geminiKey}
+            onClose={() => {
+              setEditorOpen(false);
+              setEditingItem(null);
+            }}
+            onSave={handleSaveItem}
+          />
+          <SubjectModal
+            open={subjectModalOpen}
+            currentUser={currentUser}
+            onClose={() => setSubjectModalOpen(false)}
+            onCreateSubject={(sub: Subject) => {
+              updateWorkspace((prev) => ({
+                ...prev,
+                subjects: [...prev.subjects, sub],
+              }));
+              if (fbState.config && cloudStatus === 'connected') {
+                syncSubjectToCloud(fbState.config, fbState.groupId, sub).catch(() => {});
+              }
+            }}
+          />
+          <FolderUploadModal
+            open={folderUploadOpen}
+            subjects={workspace.subjects}
+            currentUser={currentUser}
+            onClose={() => setFolderUploadOpen(false)}
+            onImportItems={(newItems) => {
+              updateWorkspace((prev) => ({
+                ...prev,
+                items: [...newItems, ...prev.items],
+              }));
+              if (fbState.config && cloudStatus === 'connected') {
+                newItems.forEach((it) => {
+                  syncItemToCloud(fbState.config!, fbState.groupId, it).catch(() => {});
+                });
+              }
+              setMode('vault');
+            }}
+          />
+        </>
+      )}
+
+      <CommandSearchModal
+        open={searchOpen}
+        items={workspace.items}
+        subjects={workspace.subjects}
+        geminiKey={geminiKey}
+        onClose={() => setSearchOpen(false)}
+        onSelectItem={(item) => setViewingItem(item)}
+      />
+
+      <AIAssistantDrawer
+        open={aiOpen}
+        items={workspace.items}
+        subjects={workspace.subjects}
+        focusedItem={aiFocusItem}
+        geminiKey={geminiKey}
+        onClose={() => setAiOpen(false)}
+        onClearFocus={() => setAiFocusItem(null)}
+      />
+
+      <SettingsModal
+        key={`settings-${settingsOpen}`}
+        open={settingsOpen}
+        theme={theme}
+        geminiKey={geminiKey}
+        firebaseConfig={fbState.config}
+        groupId={fbState.groupId}
+        cloudStatus={cloudStatus}
+        cloudError={cloudError}
+        workspace={workspace}
+        onChangeTheme={(pref) => {
+          setTheme(pref);
+          applyThemePreference(pref);
+        }}
+        onSaveGeminiKey={(key) => {
+          setGeminiKey(key);
+          saveGeminiKey(key);
+        }}
+        onConnectCloud={handleConnectCloud}
+        onDisconnectCloud={() => {
+          unsubRef.current?.();
+          unsubRef.current = null;
+          saveFirebaseConfig(null, 'brocode-main');
+          setFbState({ config: null, groupId: 'brocode-main' });
+          setCloudStatus('local');
+          setCloudError('');
+        }}
+        onImportWorkspace={(imported) => updateWorkspace(() => imported)}
+        onClose={() => setSettingsOpen(false)}
+      />
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,77 @@
+import { Terminal } from 'lucide-react';
+import { AVATAR_ICONS } from '../constants/avatars';
+import type { AuthorStamp, UserProfile } from '../types';
+
+interface AvatarBadgeProps {
+  user: Pick<UserProfile | AuthorStamp, 'name' | 'avatarType' | 'avatarValue' | 'color'>;
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+}
+
+export function AvatarIconRender({
+  iconId,
+  size,
+}: {
+  iconId: string;
+  size: number;
+}) {
+  const found = AVATAR_ICONS.find((i) => i.id === iconId);
+  const IconComp = found?.Icon ?? Terminal;
+  return <IconComp size={size} strokeWidth={2.2} />;
+}
+
+export function CleanAvatarBadge({ user, size = 'sm' }: AvatarBadgeProps) {
+  const sizeClasses = {
+    xs: 'w-5 h-5',
+    sm: 'w-7 h-7',
+    md: 'w-10 h-10',
+    lg: 'w-14 h-14',
+  }[size];
+
+  const iconSize = {
+    xs: 11,
+    sm: 14,
+    md: 18,
+    lg: 24,
+  }[size];
+
+  return (
+    <div
+      className={`${sizeClasses} rounded-full flex items-center justify-center shrink-0 overflow-hidden select-none`}
+      style={{
+        backgroundColor: `${user.color}20`,
+        border: `2px solid ${user.color}`,
+        color: user.color,
+      }}
+      title={user.name}
+    >
+      {user.avatarType === 'image' && user.avatarValue ? (
+        <img src={user.avatarValue} alt={user.name} className="w-full h-full object-cover" />
+      ) : (
+        <AvatarIconRender iconId={user.avatarValue} size={iconSize} />
+      )}
+    </div>
+  );
+}
+
+export function AuthorChip({
+  stamp,
+  prefix,
+}: {
+  stamp: AuthorStamp;
+  prefix?: string;
+}) {
+  const dateLabel = new Date(stamp.timestamp).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  });
+  return (
+    <div className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+      <CleanAvatarBadge user={stamp} size="xs" />
+      <span className="truncate max-w-[120px] font-medium text-[var(--text-primary)]">
+        {prefix ? `${prefix} ` : ''}
+        {stamp.name}
+      </span>
+      <span className="text-[var(--text-muted)]">• {dateLabel}</span>
+    </div>
+  );
+}
