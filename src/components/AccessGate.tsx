@@ -54,23 +54,15 @@ export function AccessGate({ onUnlock }: AccessGateProps) {
         animate={{ opacity: 1, y: 0 }}
         className="w-[min(94vw,440px)] telemetry-panel telemetry-reticle p-6 sm:p-8 shadow-2xl space-y-6"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3 font-mono text-[11px] text-[var(--text-secondary)]">
-          <span className="flex items-center gap-2">
-            <span className="w-2 h-2 bg-[#FF4F00]" />
-            NX-108 // RESTRICTED_ACCESS
-          </span>
-          <span className="text-[#35D07F]">● SECURE_GATE</span>
-        </div>
-
         <div className="space-y-2">
           <div className="inline-block px-2.5 py-1 bg-[#FF4F00] text-white font-mono text-xs font-bold tracking-wider">
             BROCODE VAULT
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
-            CREW AUTHORIZATION REQUIRED
+            ACCESS REQUIRED
           </h1>
           <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-            Enter your group access passkey to unlock the college syllabus, notes, code snippets, and live blackboard.
+            Enter your group passkey to continue.
           </p>
         </div>
 

@@ -520,40 +520,33 @@ export function App() {
           />
         ) : (
           <>
-            {/* NX-108 Telemetry Hero Strip */}
-            <section className="telemetry-panel telemetry-reticle p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-              <div className="md:col-span-7 space-y-1">
-                <div className="font-mono text-[10px] tracking-widest uppercase text-[var(--text-secondary)] flex items-center gap-2">
-                  <span className="text-[#FF4F00]">■</span>
-                  <span>UNIT CB-108 // PERMANENT ACADEMIC VAULT</span>
-                </div>
+            {/* Clean Telemetry Hero Strip */}
+            <section className="telemetry-panel telemetry-reticle p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
                 <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
-                  BROCODE TELEMETRY VAULT
+                  BROCODE VAULT
                 </h1>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  Syllabus, lecture notes, code snippets & laboratory records synced for your crew.
+                  College syllabus, notes, code snippets & laboratory records.
                 </p>
               </div>
-              <div className="md:col-span-5 grid grid-cols-2 gap-2.5">
-                <div className="p-3 bg-[#FF4F00] text-white">
+              <div className="px-4 py-2.5 bg-[#FF4F00] text-white shrink-0 flex items-center gap-4">
+                <div>
                   <div className="font-mono text-[10px] uppercase opacity-90">
-                    VAULT_RECORDS
+                    RECORDS
                   </div>
-                  <div className="font-mono text-2xl font-bold leading-tight mt-0.5">
+                  <div className="font-mono text-2xl font-bold leading-tight">
                     {workspace.items.length}
                   </div>
-                  <div className="font-mono text-[10px] opacity-90">
-                    {workspace.subjects.length} SUBJECTS
-                  </div>
                 </div>
-                <div className="p-3 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex flex-col justify-between">
-                  <div className="font-mono text-[10px] text-[var(--text-muted)]">
-                    SYSTEM_STATUS
+                <div className="h-8 w-px bg-white/25" />
+                <div>
+                  <div className="font-mono text-[10px] uppercase opacity-90">
+                    SUBJECTS
                   </div>
-                  <div className="font-mono text-xs font-bold text-[#35D07F]">
-                    ● READY // CB108
+                  <div className="font-mono text-2xl font-bold leading-tight">
+                    {workspace.subjects.length}
                   </div>
-                  <div className="hazard-stripe h-1.5 w-full mt-1" />
                 </div>
               </div>
             </section>
