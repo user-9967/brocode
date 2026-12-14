@@ -103,6 +103,12 @@ export interface FirebaseConfig {
   appId: string;
 }
 
+export interface StorageStats {
+  usedBytes: number;
+  limitBytes: number;
+  percent: number;
+}
+
 export interface WorkspaceState {
   groupName: string;
   groupCode: string;

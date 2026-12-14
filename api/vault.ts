@@ -1,6 +1,8 @@
 import { BlobPreconditionFailedError, get, put } from '@vercel/blob';
 
 const PASSKEY = process.env.BROCODE_PASSKEY || 'CB108';
+const HOBBY_BLOB_LIMIT_BYTES = 1024 * 1024 * 1024; // 1 GB official Hobby limit
+const MAX_REQUEST_BYTES = 3_800_000; // Guard under Vercel's 4.5 MB Function payload limit
 
 const BLOB_PATHS = {
   items: 'brocode/items.json',
@@ -20,17 +22,21 @@ function isAuthorized(req: Request): boolean {
 
 async function readJsonBlobWithEtag<T>(
   pathname: string
-): Promise<{ data: T | null; etag?: string }> {
+): Promise<{ data: T | null; etag?: string; size: number }> {
   try {
     const res = await get(pathname, { access: 'private', useCache: false });
     if (!res || res.statusCode !== 200 || !res.stream) {
-      return { data: null };
+      return { data: null, size: 0 };
     }
     const text = await new Response(res.stream).text();
-    return { data: JSON.parse(text) as T, etag: res.blob.etag };
+    return {
+      data: JSON.parse(text) as T,
+      etag: res.blob.etag,
+      size: res.blob.size ?? Buffer.byteLength(text, 'utf8'),
+    };
   } catch (err) {
     console.error(`Failed reading blob ${pathname}:`, err);
-    return { data: null };
+    return { data: null, size: 0 };
   }
 }
 
@@ -38,14 +44,16 @@ async function writeJsonBlob(
   pathname: string,
   data: unknown,
   ifMatch?: string
-): Promise<void> {
-  await put(pathname, JSON.stringify(data), {
+): Promise<number> {
+  const body = JSON.stringify(data);
+  const res = await put(pathname, body, {
     access: 'private',
     allowOverwrite: true,
     addRandomSuffix: false,
     contentType: 'application/json',
     ...(ifMatch ? { ifMatch } : {}),
   });
+  return res ? Buffer.byteLength(body, 'utf8') : 0;
 }
 
 async function mutateWithRetry<T>(
@@ -66,6 +74,16 @@ async function mutateWithRetry<T>(
       throw err;
     }
   }
+}
+
+function buildStorageStats(sizes: number[]) {
+  const usedBytes = sizes.reduce((sum, s) => sum + s, 0);
+  const percent = Math.min(100, Number(((usedBytes / HOBBY_BLOB_LIMIT_BYTES) * 100).toFixed(2)));
+  return {
+    usedBytes,
+    limitBytes: HOBBY_BLOB_LIMIT_BYTES,
+    percent,
+  };
 }
 
 export async function GET(req: Request): Promise<Response> {
@@ -89,6 +107,12 @@ export async function GET(req: Request): Promise<Response> {
         subjects: subjectsRes.data,
         members: membersRes.data,
         blackboard: boardRes.data,
+        storage: buildStorageStats([
+          itemsRes.size,
+          subjectsRes.size,
+          membersRes.size,
+          boardRes.size,
+        ]),
       },
       {
         headers: {
@@ -119,7 +143,23 @@ export async function POST(req: Request): Promise<Response> {
   if (!isAuthorized(req)) return unauthorized();
 
   try {
-    const body = (await req.json()) as VaultMutation;
+    const contentLength = Number(req.headers.get('content-length') ?? 0);
+    if (contentLength > MAX_REQUEST_BYTES) {
+      return Response.json(
+        { error: 'Payload too large (max 3.8 MB per request).' },
+        { status: 413 }
+      );
+    }
+
+    const rawText = await req.text();
+    if (Buffer.byteLength(rawText, 'utf8') > MAX_REQUEST_BYTES) {
+      return Response.json(
+        { error: 'Payload too large (max 3.8 MB per request).' },
+        { status: 413 }
+      );
+    }
+
+    const body = JSON.parse(rawText) as VaultMutation;
 
     switch (body.action) {
       case 'seed':
@@ -136,13 +176,13 @@ export async function POST(req: Request): Promise<Response> {
             return Response.json({ ok: true, skipped: true });
           }
         }
-        await Promise.all([
+        const sizes = await Promise.all([
           writeJsonBlob(BLOB_PATHS.items, ws.items ?? []),
           writeJsonBlob(BLOB_PATHS.subjects, ws.subjects ?? []),
           writeJsonBlob(BLOB_PATHS.members, ws.members ?? []),
           writeJsonBlob(BLOB_PATHS.blackboard, ws.blackboard ?? {}),
         ]);
-        return Response.json({ ok: true });
+        return Response.json({ ok: true, storage: buildStorageStats(sizes) });
       }
 
       case 'upsertItem': {

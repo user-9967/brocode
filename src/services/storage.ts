@@ -13,6 +13,7 @@ import {
 import type {
   FirebaseConfig,
   LiveBlackboardState,
+  StorageStats,
   Subject,
   ThemePreference,
   UserProfile,
@@ -375,7 +376,7 @@ export async function syncBlackboardToCloud(
 
 export async function fetchVercelCloudVault(
   passkey: string
-): Promise<Partial<WorkspaceState> | null> {
+): Promise<(Partial<WorkspaceState> & { storage?: StorageStats }) | null> {
   try {
     const res = await fetch('/api/vault', {
       headers: { 'x-brocode-key': passkey },
@@ -388,21 +389,33 @@ export async function fetchVercelCloudVault(
       subjects: Subject[] | null;
       members: UserProfile[] | null;
       blackboard: LiveBlackboardState | null;
+      storage?: StorageStats;
     };
     if (!data.seeded) {
       const def = getDefaultWorkspace();
       await mutateVercelCloudVault(passkey, 'seed', def);
-      return def;
+      return { ...def, storage: data.storage };
     }
     return {
       items: data.items ?? undefined,
       subjects: data.subjects ?? undefined,
       members: data.members ?? undefined,
       blackboard: data.blackboard ?? undefined,
+      storage: data.storage,
     };
   } catch {
     return null;
   }
+}
+
+export function estimateLocalStorageStats(state: WorkspaceState): StorageStats {
+  const bytes = new Blob([JSON.stringify(state)]).size;
+  const limitBytes = 1024 * 1024 * 1024; // 1 GB Vercel Blob Hobby limit
+  return {
+    usedBytes: bytes,
+    limitBytes,
+    percent: Math.min(100, Number(((bytes / limitBytes) * 100).toFixed(2))),
+  };
 }
 
 export async function mutateVercelCloudVault(

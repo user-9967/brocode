@@ -4,6 +4,7 @@ import {
   Cloud,
   Download,
   FileText,
+  HardDrive,
   KeyRound,
   Monitor,
   Moon,
@@ -11,7 +12,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { FirebaseConfig, ThemePreference, WorkspaceState } from '../types';
+import type {
+  FirebaseConfig,
+  StorageStats,
+  ThemePreference,
+  WorkspaceState,
+} from '../types';
 import {
   exportWorkspaceJSON,
   exportWorkspaceMarkdown,
@@ -25,6 +31,7 @@ interface SettingsModalProps {
   groupId: string;
   cloudStatus: 'local' | 'connected' | 'error';
   vercelCloudActive?: boolean;
+  storageStats: StorageStats;
   cloudError?: string;
   workspace: WorkspaceState;
   onChangeTheme: (pref: ThemePreference) => void;
@@ -43,6 +50,7 @@ export function SettingsModal({
   groupId,
   cloudStatus,
   vercelCloudActive = false,
+  storageStats,
   cloudError,
   workspace,
   onChangeTheme,
@@ -272,10 +280,57 @@ export function SettingsModal({
             </div>
           </section>
 
+          {/* Cloud Storage Capacity Bar (hidden inside Settings) */}
+          <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase">
+                <HardDrive size={14} className="text-[#FF4F00]" />
+                04 // STORAGE_CAPACITY
+              </div>
+              <span
+                className={`font-mono text-[11px] font-bold ${
+                  storageStats.percent >= 85
+                    ? 'text-[#FF4F00]'
+                    : storageStats.percent >= 70
+                      ? 'text-amber-400'
+                      : 'text-[#35D07F]'
+                }`}
+              >
+                {storageStats.percent.toFixed(2)}% USED
+              </span>
+            </div>
+            <div className="h-2.5 w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden">
+              <div
+                className="h-full transition-all duration-300"
+                style={{
+                  width: `${Math.max(1, Math.min(100, storageStats.percent))}%`,
+                  backgroundColor:
+                    storageStats.percent >= 85
+                      ? '#FF4F00'
+                      : storageStats.percent >= 70
+                        ? '#f59e0b'
+                        : '#35D07F',
+                }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--text-secondary)]">
+              <span>
+                {(storageStats.usedBytes / (1024 * 1024)).toFixed(2)} MB /{' '}
+                {(storageStats.limitBytes / (1024 * 1024 * 1024)).toFixed(2)} GB (FREE TIER)
+              </span>
+              <span>MAX UPLOAD: 2.5 MB / BATCH</span>
+            </div>
+            {storageStats.percent >= 85 && (
+              <p className="font-mono text-[11px] text-[#FF4F00]">
+                ALERT: Over 85% full — export a backup and remove older files to free space.
+              </p>
+            )}
+          </section>
+
           {/* Permanent Export / Backup */}
           <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-2.5">
             <div className="font-mono text-xs font-bold uppercase">
-              04 // BACKUP_ARCHIVE
+              05 // BACKUP_ARCHIVE
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
               Export or restore your entire vault as portable JSON or Markdown.

@@ -93,7 +93,7 @@ export function ItemDetailModal({
           className="w-[min(95vw,840px)] max-h-[88dvh] flex flex-col telemetry-panel telemetry-reticle shadow-2xl overflow-hidden"
         >
           {/* Header */}
-          <div className="p-4 sm:p-5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-start justify-between gap-4">
+          <div className="p-4 sm:p-5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex flex-col sm:flex-row sm:items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 mb-2 font-mono text-[11px]">
                 <span
@@ -127,15 +127,15 @@ export function ItemDetailModal({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center justify-end gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => onAskAI(item)}
-                title="Ask AI about this item"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#35D07F]/40 bg-[#35D07F]/10 text-[#35D07F] hover:bg-[#35D07F]/20 font-mono text-xs font-semibold cursor-pointer"
+                title="Ask CHOTU about this item"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-white/30 bg-white/10 text-white hover:border-white font-mono text-xs font-semibold cursor-pointer"
               >
                 <Sparkles size={13} />
-                <span className="hidden sm:inline">ASK_AI</span>
+                <span>CHOTU</span>
               </button>
               <button
                 type="button"

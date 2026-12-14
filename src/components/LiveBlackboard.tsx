@@ -156,7 +156,7 @@ export function LiveBlackboard({
             })
           }
           placeholder="Start typing live lecture notes, syllabus updates, formulas, or code snippets... Auto-saved permanently and synced across connected group members."
-          className="flex-1 min-h-[420px] sm:min-h-[500px] w-full p-5 bg-[var(--bg-board)] text-[#EDEAE0] font-mono text-sm leading-relaxed focus:outline-none resize-y"
+          className="flex-1 min-h-[300px] sm:min-h-[480px] w-full p-4 sm:p-5 bg-[var(--bg-board)] text-[#EDEAE0] font-mono text-xs sm:text-sm leading-relaxed focus:outline-none resize-y"
         />
 
         <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[var(--text-secondary)]">

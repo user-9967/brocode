@@ -24,7 +24,7 @@ interface AIAssistantDrawerProps {
 const INITIAL_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
-  text: 'Hi! I am **BroCode AI**. Ask me to explain a lab code, summarize a syllabus unit, or quiz you for viva exams using your group’s saved notes.',
+  text: 'Hi! I am **CHOTU**. Ask me to explain a lab code, summarize a syllabus unit, or quiz you for viva exams using your group’s saved notes.',
 };
 
 const QUICK_PROMPTS = [
@@ -116,12 +116,12 @@ export function AIAssistantDrawer({
           >
             <div className="px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 border border-[#35D07F]/40 bg-[#35D07F]/15 text-[#35D07F] flex items-center justify-center">
+                <div className="w-8 h-8 border border-white/30 bg-white/10 text-white flex items-center justify-center">
                   <Sparkles size={16} />
                 </div>
                 <div>
-                  <h2 className="font-mono font-bold text-xs uppercase tracking-wider">
-                    AI_STUDY_BUDDY
+                  <h2 className="font-mono font-bold text-xs uppercase tracking-wider text-white">
+                    CHOTU
                   </h2>
                   <p className="font-mono text-[10px] text-[var(--text-secondary)]">
                     {geminiKey ? 'GEMINI 3.5 FLASH-LITE (CUSTOM KEY)' : 'GEMINI 3.5 FLASH-LITE'}
@@ -178,8 +178,8 @@ export function AIAssistantDrawer({
                     }`}
                   >
                     {m.role === 'assistant' && (
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-[#35D07F] mb-1">
-                        <Bot size={11} /> BROCODE_AI
+                      <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-white mb-1">
+                        <Bot size={11} /> CHOTU
                       </div>
                     )}
                     <div className="space-y-1.5 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_code]:font-mono [&_code]:text-xs [&_code]:px-1 [&_code]:bg-[var(--bg-elevated)] [&_pre]:p-2 [&_pre]:bg-[#0d1117] [&_pre]:overflow-x-auto [&_pre]:text-xs">

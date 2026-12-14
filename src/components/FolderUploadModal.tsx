@@ -92,32 +92,37 @@ export function FolderUploadModal({
     setUnit(rootFolder);
 
     const parsed: ParsedFolderFile[] = [];
+    let totalChars = 0;
+    const MAX_BATCH_CHARS = 2_400_000; // Stay safely under Vercel's 4.5 MB request cap
     // Cap at 40 files to keep vault snappy
     for (const f of fileList.slice(0, 40)) {
+      if (totalChars >= MAX_BATCH_CHARS) break;
       const rel =
         (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
       if (rel.includes('/node_modules/') || rel.includes('/.git/')) continue;
 
       const ext = getExt(f.name);
       if (CODE_EXT_MAP[ext]) {
-        const text = await f.text();
+        const text = (await f.text()).slice(0, 25000);
+        totalChars += text.length;
         parsed.push({
           name: f.name,
           relativePath: rel,
           size: f.size,
           kind: 'code',
           language: CODE_EXT_MAP[ext],
-          content: text.slice(0, 25000),
+          content: text,
         });
       } else if (TEXT_EXTS.has(ext)) {
-        const text = await f.text();
+        const text = (await f.text()).slice(0, 25000);
+        totalChars += text.length;
         parsed.push({
           name: f.name,
           relativePath: rel,
           size: f.size,
           kind: 'markdown',
           language: 'markdown',
-          content: text.slice(0, 25000),
+          content: text,
         });
       } else {
         parsed.push({

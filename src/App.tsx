@@ -20,6 +20,7 @@ import type {
   FirebaseConfig,
   ItemType,
   LiveBlackboardState,
+  StorageStats,
   Subject,
   ThemePreference,
   UserProfile,
@@ -31,6 +32,7 @@ import {
   broadcastWorkspaceUpdate,
   connectFirebaseSync,
   deleteItemFromCloud,
+  estimateLocalStorageStats,
   fetchVercelCloudVault,
   getDefaultWorkspace,
   getThemePreference,
@@ -60,6 +62,7 @@ import { SubjectModal } from './components/SubjectModal';
 import { LiveBlackboard } from './components/LiveBlackboard';
 import { FolderUploadModal } from './components/FolderUploadModal';
 import { AccessGate } from './components/AccessGate';
+import { ConfirmDialog } from './components/ConfirmDialog';
 
 type WorkspaceMode = 'vault' | 'blackboard';
 type FilterTab = 'all' | ItemType;
@@ -90,6 +93,9 @@ export function App() {
     }
   });
   const [vercelCloudActive, setVercelCloudActive] = useState(false);
+  const [cloudStorageStats, setCloudStorageStats] = useState<StorageStats | null>(null);
+  const [storage85AlertOpen, setStorage85AlertOpen] = useState(false);
+  const storage85ShownRef = useRef(false);
   const lastLocalEditRef = useRef<number>(0);
   const inFlightWritesRef = useRef<number>(0);
   const [toast, setToast] = useState<{
@@ -165,6 +171,13 @@ export function App() {
         return;
       }
       setVercelCloudActive(true);
+      if (patch.storage) {
+        setCloudStorageStats(patch.storage);
+        if (patch.storage.percent >= 85 && !storage85ShownRef.current) {
+          storage85ShownRef.current = true;
+          setStorage85AlertOpen(true);
+        }
+      }
       setWorkspace((prev) => {
         const next: WorkspaceState = {
           ...prev,
@@ -179,14 +192,17 @@ export function App() {
     };
 
     pullCloud();
+    const onFocus = () => pullCloud();
+    window.addEventListener('focus', onFocus);
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         pullCloud();
       }
-    }, 6000);
+    }, 30000);
 
     return () => {
       mounted = false;
+      window.removeEventListener('focus', onFocus);
       window.clearInterval(timer);
     };
   }, [unlocked, passkey]);
@@ -401,131 +417,171 @@ export function App() {
 
   return (
     <div className="min-h-dvh flex flex-col">
-      {/* Top NASA Telemetry Header */}
-      <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 bg-[#FF4F00] text-white font-mono font-bold text-sm flex items-center justify-center">
-              NX
+      {/* Top Header — Responsive for 320px phones to Desktop */}
+      <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 sm:px-6 py-2.5 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 bg-[#FF4F00] text-white font-mono font-bold text-sm flex items-center justify-center shrink-0">
+              BC
             </div>
-            <div>
-              <div className="font-mono text-xs sm:text-sm font-bold tracking-wider uppercase">
-                BROCODE // MISSION VAULT
-              </div>
+            <div className="font-mono text-xs sm:text-sm font-bold tracking-wider uppercase truncate">
+              BROCODE VAULT
             </div>
           </div>
 
-          {/* Primary 2-Mode Switcher */}
+          {/* Mobile-right utility icons (also visible on desktop right) */}
+          <div className="flex items-center gap-1.5 lg:hidden">
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => setOnboardingOpen(true)}
+                title={`Active: ${currentUser.name}`}
+                className="p-1 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] cursor-pointer"
+              >
+                <CleanAvatarBadge user={currentUser} size="xs" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Settings"
+              className="p-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] cursor-pointer"
+            >
+              <Settings size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem('brocode_unlocked_cb108');
+                } catch {
+                  // Ignore
+                }
+                setUnlocked(false);
+              }}
+              aria-label="Lock Vault"
+              className="p-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[#FF4F00] cursor-pointer"
+            >
+              <Lock size={15} />
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation + Primary Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2 lg:flex-1">
           <nav className="flex items-center border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
             <button
               type="button"
               onClick={() => setMode('vault')}
-              className={`px-3 py-1.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1.5 font-mono text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'vault'
                   ? 'bg-[#FF4F00] text-white'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              01 // VAULT
+              VAULT
             </button>
             <button
               type="button"
               onClick={() => setMode('blackboard')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 font-mono text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'blackboard'
                   ? 'bg-[#FF4F00] text-white'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <PenTool size={12} />
-              02 // LIVE BOARD
+              BLACKBOARD
             </button>
           </nav>
-        </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className="inline-flex items-center gap-2 px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[#FF4F00] font-mono text-xs text-[var(--text-secondary)] cursor-pointer"
-          >
-            <Search size={13} />
-            <span className="hidden sm:inline">SEARCH</span>
-            <kbd className="text-[10px] px-1 bg-[var(--bg-elevated)]">⌘K</kbd>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setAiFocusItem(null);
-              setAiOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[#35D07F] font-mono text-xs text-[#35D07F] cursor-pointer"
-          >
-            <Sparkles size={13} />
-            <span className="hidden sm:inline">AI_ASSIST</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFolderUploadOpen(true)}
-            title="Upload an entire folder of code or notes"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[#FF4F00] font-mono text-xs text-[var(--text-primary)] cursor-pointer"
-          >
-            <FolderUp size={13} className="text-[#FF4F00]" />
-            <span className="hidden sm:inline">FOLDER_UP</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setEditingItem(null);
-              setEditorOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FF4F00] hover:bg-[#e04600] text-white font-mono text-xs font-bold cursor-pointer"
-          >
-            <Plus size={14} />
-            ADD_ENTRY
-          </button>
-
-          {currentUser && (
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              onClick={() => setOnboardingOpen(true)}
-              title={`Active Crew: ${currentUser.name} (Click to switch)`}
-              className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] cursor-pointer"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[#FF4F00] font-mono text-xs text-[var(--text-secondary)] cursor-pointer"
             >
-              <CleanAvatarBadge user={currentUser} size="xs" />
-              <span className="font-mono text-xs hidden md:inline">
-                {currentUser.name}
-              </span>
+              <Search size={13} />
+              <span className="hidden sm:inline">SEARCH</span>
+              <kbd className="hidden md:inline text-[10px] px-1 bg-[var(--bg-elevated)]">⌘K</kbd>
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Settings"
-            className="p-2 border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] cursor-pointer"
-          >
-            <Settings size={15} />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                sessionStorage.removeItem('brocode_unlocked_cb108');
-              } catch {
-                // Ignore
-              }
-              setUnlocked(false);
-            }}
-            title="Lock Vault"
-            aria-label="Lock Vault"
-            className="p-2 border border-[var(--border-subtle)] hover:border-[#FF4F00] text-[var(--text-secondary)] hover:text-[#FF4F00] cursor-pointer"
-          >
-            <Lock size={15} />
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAiFocusItem(null);
+                setAiOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border border-white/30 bg-[var(--bg-elevated)] hover:border-white font-mono text-xs font-bold text-white cursor-pointer"
+            >
+              <Sparkles size={13} className="text-white" />
+              <span>CHOTU</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFolderUploadOpen(true)}
+              title="Upload folder"
+              aria-label="Upload folder"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[#FF4F00] font-mono text-xs text-[var(--text-primary)] cursor-pointer"
+            >
+              <FolderUp size={13} className="text-[#FF4F00]" />
+              <span className="hidden sm:inline">FOLDER</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingItem(null);
+                setEditorOpen(true);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 bg-[#FF4F00] hover:bg-[#e04600] text-white font-mono text-xs font-bold cursor-pointer"
+            >
+              <Plus size={14} />
+              <span>ADD</span>
+            </button>
+
+            {/* Desktop-only right utility icons */}
+            <div className="hidden lg:flex items-center gap-1.5 ml-1">
+              {currentUser && (
+                <button
+                  type="button"
+                  onClick={() => setOnboardingOpen(true)}
+                  title={`Active: ${currentUser.name} (Click to switch)`}
+                  className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] cursor-pointer"
+                >
+                  <CleanAvatarBadge user={currentUser} size="xs" />
+                  <span className="font-mono text-xs">{currentUser.name}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Settings"
+                className="p-2 border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] cursor-pointer"
+              >
+                <Settings size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    sessionStorage.removeItem('brocode_unlocked_cb108');
+                  } catch {
+                    // Ignore
+                  }
+                  setUnlocked(false);
+                }}
+                title="Lock Vault"
+                aria-label="Lock Vault"
+                className="p-2 border border-[var(--border-subtle)] hover:border-[#FF4F00] text-[var(--text-secondary)] hover:text-[#FF4F00] cursor-pointer"
+              >
+                <Lock size={15} />
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -912,6 +968,7 @@ export function App() {
         groupId={fbState.groupId}
         cloudStatus={vercelCloudActive ? 'connected' : cloudStatus}
         vercelCloudActive={vercelCloudActive}
+        storageStats={cloudStorageStats ?? estimateLocalStorageStats(workspace)}
         cloudError={cloudError}
         workspace={workspace}
         onChangeTheme={(pref) => {
@@ -936,6 +993,19 @@ export function App() {
           pushCloudMutation('replaceAll', imported, 'Workspace backup restored');
         }}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      {/* 85% Storage Capacity Alert Popup */}
+      <ConfirmDialog
+        open={storage85AlertOpen}
+        title="STORAGE_LIMIT_WARNING (85%+)"
+        message={`Cloud storage has reached ${(cloudStorageStats?.percent ?? 85).toFixed(1)}% of the 1 GB free tier limit. Open Settings to export a JSON/Markdown backup and shift older files out of the vault.`}
+        confirmLabel="OPEN_SETTINGS"
+        onCancel={() => setStorage85AlertOpen(false)}
+        onConfirm={() => {
+          setStorage85AlertOpen(false);
+          setSettingsOpen(true);
+        }}
       />
 
       {/* Snackbar / Toast Feedback */}
