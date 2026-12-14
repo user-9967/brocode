@@ -117,16 +117,14 @@ export function CommandSearchModal({
             placeholder="Search topics, code, labs (↑↓ to navigate, Enter to open)..."
             className="flex-1 bg-transparent text-sm focus:outline-none"
           />
-          {geminiKey && (
-            <button
-              type="submit"
-              disabled={aiSearching || !query.trim()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-mono text-xs font-semibold bg-[#FF4F00] text-white hover:bg-[#e04600] disabled:opacity-50 cursor-pointer shrink-0"
-            >
-              <Sparkles size={13} />
-              {aiSearching ? 'THINKING...' : 'AI_SEARCH'}
-            </button>
-          )}
+          <button
+            type="submit"
+            disabled={aiSearching || !query.trim()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 font-mono text-xs font-semibold bg-[#FF4F00] text-white hover:bg-[#e04600] disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            <Sparkles size={13} />
+            {aiSearching ? 'THINKING...' : 'AI_SEARCH'}
+          </button>
           <button
             type="button"
             onClick={onClose}

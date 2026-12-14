@@ -458,17 +458,15 @@ export function ItemEditorModal({
                 <label className="font-mono text-[11px] text-[var(--text-secondary)]">
                   SHORT SUMMARY
                 </label>
-                {geminiKey && (
-                  <button
-                    type="button"
-                    onClick={handleAIAutoFill}
-                    disabled={aiLoading}
-                    className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#35D07F] hover:underline cursor-pointer"
-                  >
-                    <Sparkles size={11} />
-                    {aiLoading ? 'GENERATING...' : 'AI_AUTO_FILL'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handleAIAutoFill}
+                  disabled={aiLoading}
+                  className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#35D07F] hover:underline cursor-pointer"
+                >
+                  <Sparkles size={11} />
+                  {aiLoading ? 'GENERATING...' : 'AI_AUTO_FILL'}
+                </button>
               </div>
               <input
                 type="text"

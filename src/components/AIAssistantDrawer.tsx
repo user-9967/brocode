@@ -124,7 +124,7 @@ export function AIAssistantDrawer({
                     AI_STUDY_BUDDY
                   </h2>
                   <p className="font-mono text-[10px] text-[var(--text-secondary)]">
-                    {geminiKey ? 'GEMINI 2.5 FLASH' : 'ADD GEMINI KEY IN SETTINGS'}
+                    {geminiKey ? 'GEMINI 3.5 FLASH-LITE (CUSTOM KEY)' : 'GEMINI 3.5 FLASH-LITE'}
                   </p>
                 </div>
               </div>
