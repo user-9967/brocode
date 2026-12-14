@@ -1,4 +1,4 @@
-import { get, put } from '@vercel/blob';
+import { BlobPreconditionFailedError, get, put } from '@vercel/blob';
 
 const PASSKEY = process.env.BROCODE_PASSKEY || 'CB108';
 
@@ -18,45 +18,77 @@ function isAuthorized(req: Request): boolean {
   return key.trim() === PASSKEY;
 }
 
-async function readJsonBlob<T>(pathname: string): Promise<T | null> {
+async function readJsonBlobWithEtag<T>(
+  pathname: string
+): Promise<{ data: T | null; etag?: string }> {
   try {
     const res = await get(pathname, { access: 'private', useCache: false });
-    if (!res || res.statusCode !== 200 || !res.stream) return null;
+    if (!res || res.statusCode !== 200 || !res.stream) {
+      return { data: null };
+    }
     const text = await new Response(res.stream).text();
-    return JSON.parse(text) as T;
+    return { data: JSON.parse(text) as T, etag: res.blob.etag };
   } catch (err) {
     console.error(`Failed reading blob ${pathname}:`, err);
-    return null;
+    return { data: null };
   }
 }
 
-async function writeJsonBlob(pathname: string, data: unknown): Promise<void> {
+async function writeJsonBlob(
+  pathname: string,
+  data: unknown,
+  ifMatch?: string
+): Promise<void> {
   await put(pathname, JSON.stringify(data), {
     access: 'private',
     allowOverwrite: true,
     addRandomSuffix: false,
     contentType: 'application/json',
+    ...(ifMatch ? { ifMatch } : {}),
   });
+}
+
+async function mutateWithRetry<T>(
+  pathname: string,
+  fallback: T,
+  transform: (current: T) => T
+): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, etag } = await readJsonBlobWithEtag<T>(pathname);
+    const next = transform(data ?? fallback);
+    try {
+      await writeJsonBlob(pathname, next, etag);
+      return;
+    } catch (err) {
+      if (err instanceof BlobPreconditionFailedError && attempt < 2) {
+        continue;
+      }
+      throw err;
+    }
+  }
 }
 
 export async function GET(req: Request): Promise<Response> {
   if (!isAuthorized(req)) return unauthorized();
 
   try {
-    const [items, subjects, members, blackboard] = await Promise.all([
-      readJsonBlob<unknown[]>(BLOB_PATHS.items),
-      readJsonBlob<unknown[]>(BLOB_PATHS.subjects),
-      readJsonBlob<unknown[]>(BLOB_PATHS.members),
-      readJsonBlob<Record<string, unknown>>(BLOB_PATHS.blackboard),
+    const [itemsRes, subjectsRes, membersRes, boardRes] = await Promise.all([
+      readJsonBlobWithEtag<unknown[]>(BLOB_PATHS.items),
+      readJsonBlobWithEtag<unknown[]>(BLOB_PATHS.subjects),
+      readJsonBlobWithEtag<unknown[]>(BLOB_PATHS.members),
+      readJsonBlobWithEtag<Record<string, unknown>>(BLOB_PATHS.blackboard),
     ]);
 
     return Response.json(
       {
-        seeded: items !== null && subjects !== null && members !== null,
-        items,
-        subjects,
-        members,
-        blackboard,
+        seeded:
+          itemsRes.data !== null &&
+          subjectsRes.data !== null &&
+          membersRes.data !== null,
+        items: itemsRes.data,
+        subjects: subjectsRes.data,
+        members: membersRes.data,
+        blackboard: boardRes.data,
       },
       {
         headers: {
@@ -99,8 +131,8 @@ export async function POST(req: Request): Promise<Response> {
           blackboard: unknown;
         };
         if (body.action === 'seed') {
-          const existing = await readJsonBlob<unknown[]>(BLOB_PATHS.items);
-          if (existing !== null) {
+          const existing = await readJsonBlobWithEtag<unknown[]>(BLOB_PATHS.items);
+          if (existing.data !== null) {
             return Response.json({ ok: true, skipped: true });
           }
         }
@@ -115,53 +147,55 @@ export async function POST(req: Request): Promise<Response> {
 
       case 'upsertItem': {
         const item = body.payload as { id: string };
-        const items = (await readJsonBlob<Array<{ id: string }>>(BLOB_PATHS.items)) ?? [];
-        const exists = items.some((i) => i.id === item.id);
-        const next = exists
-          ? items.map((i) => (i.id === item.id ? item : i))
-          : [item, ...items];
-        await writeJsonBlob(BLOB_PATHS.items, next);
+        await mutateWithRetry<Array<{ id: string }>>(BLOB_PATHS.items, [], (items) =>
+          items.some((i) => i.id === item.id)
+            ? items.map((i) => (i.id === item.id ? item : i))
+            : [item, ...items]
+        );
         return Response.json({ ok: true });
       }
 
       case 'upsertItems': {
         const incoming = body.payload as Array<{ id: string }>;
-        const items = (await readJsonBlob<Array<{ id: string }>>(BLOB_PATHS.items)) ?? [];
         const incomingIds = new Set(incoming.map((i) => i.id));
-        const next = [...incoming, ...items.filter((i) => !incomingIds.has(i.id))];
-        await writeJsonBlob(BLOB_PATHS.items, next);
+        await mutateWithRetry<Array<{ id: string }>>(BLOB_PATHS.items, [], (items) => [
+          ...incoming,
+          ...items.filter((i) => !incomingIds.has(i.id)),
+        ]);
         return Response.json({ ok: true });
       }
 
       case 'deleteItem': {
         const { id } = body.payload as { id: string };
-        const items = (await readJsonBlob<Array<{ id: string }>>(BLOB_PATHS.items)) ?? [];
-        const next = items.filter((i) => i.id !== id);
-        await writeJsonBlob(BLOB_PATHS.items, next);
+        await mutateWithRetry<Array<{ id: string }>>(BLOB_PATHS.items, [], (items) =>
+          items.filter((i) => i.id !== id)
+        );
         return Response.json({ ok: true });
       }
 
       case 'upsertSubject': {
         const sub = body.payload as { id: string };
-        const subjects =
-          (await readJsonBlob<Array<{ id: string }>>(BLOB_PATHS.subjects)) ?? [];
-        const exists = subjects.some((s) => s.id === sub.id);
-        const next = exists
-          ? subjects.map((s) => (s.id === sub.id ? sub : s))
-          : [...subjects, sub];
-        await writeJsonBlob(BLOB_PATHS.subjects, next);
+        await mutateWithRetry<Array<{ id: string }>>(
+          BLOB_PATHS.subjects,
+          [],
+          (subjects) =>
+            subjects.some((s) => s.id === sub.id)
+              ? subjects.map((s) => (s.id === sub.id ? sub : s))
+              : [...subjects, sub]
+        );
         return Response.json({ ok: true });
       }
 
       case 'upsertMember': {
         const member = body.payload as { id: string };
-        const members =
-          (await readJsonBlob<Array<{ id: string }>>(BLOB_PATHS.members)) ?? [];
-        const exists = members.some((m) => m.id === member.id);
-        const next = exists
-          ? members.map((m) => (m.id === member.id ? member : m))
-          : [...members, member];
-        await writeJsonBlob(BLOB_PATHS.members, next);
+        await mutateWithRetry<Array<{ id: string }>>(
+          BLOB_PATHS.members,
+          [],
+          (members) =>
+            members.some((m) => m.id === member.id)
+              ? members.map((m) => (m.id === member.id ? member : m))
+              : [...members, member]
+        );
         return Response.json({ ok: true });
       }
 

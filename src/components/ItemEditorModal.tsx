@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { FileEdit, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import type {
   CodeBlock,
   ItemType,
@@ -10,6 +10,7 @@ import type {
   VaultItem,
 } from '../types';
 import { aiAutoTagAndSummarize } from '../services/ai';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface ItemEditorModalProps {
   open: boolean;
@@ -64,6 +65,8 @@ export function ItemEditorModal({
     editingItem?.labFields?.vivaQuestions.join('\n') ?? ''
   );
   const [aiLoading, setAiLoading] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -72,7 +75,16 @@ export function ItemEditorModal({
     else if (!open && dialog.open) dialog.close();
   }, [open]);
 
+  const requestClose = () => {
+    if (isDirty) {
+      setConfirmDiscardOpen(true);
+    } else {
+      onClose();
+    }
+  };
+
   const handleAddCodeBlock = () => {
+    setIsDirty(true);
     setCodeBlocks((prev) => [
       ...prev,
       {
@@ -96,6 +108,7 @@ export function ItemEditorModal({
     const result = await aiAutoTagAndSummarize(geminiKey, title, combined);
     setAiLoading(false);
     if (result) {
+      setIsDirty(true);
       setSummary(result.summary);
       setTagsInput(result.tags.join(', '));
     }
@@ -168,23 +181,26 @@ export function ItemEditorModal({
       aria-labelledby="editor-title"
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        requestClose();
       }}
     >
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="w-[min(95vw,760px)] max-h-[90dvh] flex flex-col rounded-2xl glass-panel shadow-2xl overflow-hidden"
+        className="w-[min(95vw,760px)] max-h-[90dvh] flex flex-col telemetry-panel telemetry-reticle shadow-2xl overflow-hidden"
       >
-        <div className="p-5 border-b border-[var(--border-subtle)] flex items-center justify-between">
-          <h1 id="editor-title" className="text-lg font-bold">
-            {editingItem ? 'Edit Vault Entry' : 'Add to Group Vault'}
-          </h1>
+        <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <FileEdit size={15} className="text-[#FF4F00]" />
+            <h1 id="editor-title" className="font-mono text-xs sm:text-sm font-bold uppercase tracking-wider">
+              {editingItem ? 'EDIT_ENTRY' : 'NEW_VAULT_ENTRY'}
+            </h1>
+          </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Close editor"
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] cursor-pointer"
+            className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -197,27 +213,33 @@ export function ItemEditorModal({
               <button
                 key={t}
                 type="button"
-                onClick={() => setType(t)}
-                className={`py-2 px-3 rounded-xl text-xs font-semibold capitalize border transition-all cursor-pointer ${
+                onClick={() => {
+                  setIsDirty(true);
+                  setType(t);
+                }}
+                className={`py-2 px-3 font-mono text-xs font-semibold uppercase border transition-colors cursor-pointer ${
                   type === t
-                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
-                    : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    ? 'bg-[#FF4F00] text-white border-[#FF4F00]'
+                    : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {t === 'lab' ? 'Lab Experiment' : t}
+                {t === 'lab' ? 'Lab Vault' : t}
               </button>
             ))}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Subject
+              <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">
+                SUBJECT
               </label>
               <select
                 value={subjectId}
-                onChange={(e) => setSubjectId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setSubjectId(e.target.value);
+                }}
+                className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-xs font-mono"
               >
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -227,27 +249,31 @@ export function ItemEditorModal({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Unit / Lab Number
+              <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">
+                UNIT / LAB NUMBER
               </label>
               <input
                 type="text"
                 value={unit}
-                onChange={(e) => setUnit(e.target.value)}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setUnit(e.target.value);
+                }}
                 placeholder="e.g., Unit 2 or Lab 5"
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+                className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Prep Status
+              <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">
+                PREP STATUS
               </label>
               <select
                 value={status}
-                onChange={(e) =>
-                  setStatus(e.target.value as 'not-started' | 'in-progress' | 'mastered')
-                }
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setStatus(e.target.value as 'not-started' | 'in-progress' | 'mastered');
+                }}
+                className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-xs font-mono"
               >
                 <option value="not-started">Not Started</option>
                 <option value="in-progress">In Progress</option>
@@ -257,119 +283,140 @@ export function ItemEditorModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Title *
+            <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">
+              TITLE *
             </label>
             <input
               type="text"
               required
               autoFocus
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setIsDirty(true);
+                setTitle(e.target.value);
+              }}
               placeholder="e.g., Dijkstra Shortest Path Lab or Unit 3 OS Notes"
-              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm"
             />
           </div>
 
           {/* Lab-specific fields */}
           {type === 'lab' && (
-            <div className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                Laboratory Details
+            <div className="p-4 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-3">
+              <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#FF4F00]">
+                LABORATORY DETAILS
               </div>
               <input
                 type="text"
                 value={labFields.aim}
-                onChange={(e) => setLabFields({ ...labFields, aim: e.target.value })}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setLabFields({ ...labFields, aim: e.target.value });
+                }}
                 placeholder="Aim / Objective of the experiment"
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm"
               />
               <input
                 type="text"
                 value={labFields.apparatus}
-                onChange={(e) => setLabFields({ ...labFields, apparatus: e.target.value })}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setLabFields({ ...labFields, apparatus: e.target.value });
+                }}
                 placeholder="Apparatus / Compiler / Software needed"
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm"
               />
               <textarea
                 rows={3}
                 value={labFields.algorithm}
-                onChange={(e) => setLabFields({ ...labFields, algorithm: e.target.value })}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setLabFields({ ...labFields, algorithm: e.target.value });
+                }}
                 placeholder="Algorithm / Step-by-step procedure..."
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm"
               />
               <textarea
                 rows={2}
                 value={labFields.sampleOutput}
-                onChange={(e) =>
-                  setLabFields({ ...labFields, sampleOutput: e.target.value })
-                }
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setLabFields({ ...labFields, sampleOutput: e.target.value });
+                }}
                 placeholder="Sample Input / Output..."
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm font-mono"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm font-mono"
               />
               <textarea
                 rows={2}
                 value={vivaInput}
-                onChange={(e) => setVivaInput(e.target.value)}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setVivaInput(e.target.value);
+                }}
                 placeholder="Viva Questions (one per line)..."
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm"
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Notes / Syllabus Topics (Markdown supported)
+            <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">
+              NOTES / SYLLABUS TOPICS (MARKDOWN SUPPORTED)
             </label>
             <textarea
               rows={5}
               value={markdown}
-              onChange={(e) => setMarkdown(e.target.value)}
+              onChange={(e) => {
+                setIsDirty(true);
+                setMarkdown(e.target.value);
+              }}
               placeholder="Paste syllabus topics, lecture notes, formulas, or exam tips..."
-              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+              className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm"
             />
           </div>
 
           {/* Code Snippets Section */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-[var(--text-secondary)]">
-                Code Snippets ({codeBlocks.length})
+              <label className="font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+                CODE_SNIPPETS ({codeBlocks.length})
               </label>
               <button
                 type="button"
                 onClick={handleAddCodeBlock}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 font-mono text-[11px] font-semibold border border-[#35D07F]/40 bg-[#35D07F]/10 text-[#35D07F] hover:bg-[#35D07F]/20 cursor-pointer"
               >
-                <Plus size={13} /> Paste Code Block
+                <Plus size={12} /> PASTE_CODE
               </button>
             </div>
 
             {codeBlocks.map((cb, idx) => (
               <div
                 key={cb.id}
-                className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2"
+                className="p-3 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-2"
               >
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={cb.filename}
                     onChange={(e) => {
+                      setIsDirty(true);
                       const next = [...codeBlocks];
                       next[idx] = { ...cb, filename: e.target.value };
                       setCodeBlocks(next);
                     }}
                     placeholder="filename.cpp"
-                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono"
+                    className="flex-1 px-2.5 py-1.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono"
                   />
                   <select
                     value={cb.language}
                     onChange={(e) => {
+                      setIsDirty(true);
                       const next = [...codeBlocks];
                       next[idx] = { ...cb, language: e.target.value };
                       setCodeBlocks(next);
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono"
+                    className="px-2.5 py-1.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono"
                   >
                     {LANGUAGES.map((lang) => (
                       <option key={lang} value={lang}>
@@ -379,10 +426,11 @@ export function ItemEditorModal({
                   </select>
                   <button
                     type="button"
-                    onClick={() =>
-                      setCodeBlocks(codeBlocks.filter((item) => item.id !== cb.id))
-                    }
-                    className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15 cursor-pointer"
+                    onClick={() => {
+                      setIsDirty(true);
+                      setCodeBlocks(codeBlocks.filter((item) => item.id !== cb.id));
+                    }}
+                    className="p-1.5 text-[var(--text-muted)] hover:text-[#FF4F00] cursor-pointer"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -391,12 +439,13 @@ export function ItemEditorModal({
                   rows={6}
                   value={cb.code}
                   onChange={(e) => {
+                    setIsDirty(true);
                     const next = [...codeBlocks];
                     next[idx] = { ...cb, code: e.target.value };
                     setCodeBlocks(next);
                   }}
                   placeholder="Paste your C/C++/Python/Java/SQL code here..."
-                  className="w-full px-3 py-2 rounded-lg bg-[#0d1117] text-slate-100 border border-white/10 text-xs font-mono"
+                  className="w-full px-3 py-2 bg-[#0d1117] text-slate-100 border border-white/10 text-xs font-mono focus:outline-none"
                 />
               </div>
             ))}
@@ -406,39 +455,45 @@ export function ItemEditorModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Short Summary
+                <label className="font-mono text-[11px] text-[var(--text-secondary)]">
+                  SHORT SUMMARY
                 </label>
                 {geminiKey && (
                   <button
                     type="button"
                     onClick={handleAIAutoFill}
                     disabled={aiLoading}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 cursor-pointer"
+                    className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#35D07F] hover:underline cursor-pointer"
                   >
                     <Sparkles size={11} />
-                    {aiLoading ? 'Generating...' : 'AI Auto-Fill'}
+                    {aiLoading ? 'GENERATING...' : 'AI_AUTO_FILL'}
                   </button>
                 )}
               </div>
               <input
                 type="text"
                 value={summary}
-                onChange={(e) => setSummary(e.target.value)}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setSummary(e.target.value);
+                }}
                 placeholder="1-line summary for quick scanning"
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+                className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Tags (comma-separated)
+              <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">
+                TAGS (COMMA-SEPARATED)
               </label>
               <input
                 type="text"
                 value={tagsInput}
-                onChange={(e) => setTagsInput(e.target.value)}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setTagsInput(e.target.value);
+                }}
                 placeholder="Midterm, Viva, Sorting, Important"
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+                className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm"
               />
             </div>
           </div>
@@ -446,20 +501,32 @@ export function ItemEditorModal({
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-sm font-medium bg-[var(--bg-elevated)] hover:opacity-85 cursor-pointer"
+              onClick={requestClose}
+              className="px-4 py-2 border border-[var(--border-subtle)] font-mono text-xs cursor-pointer"
             >
-              Cancel
+              CANCEL
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-500/25 cursor-pointer"
+              className="px-5 py-2 font-mono text-xs font-bold text-white bg-[#FF4F00] hover:bg-[#e04600] cursor-pointer"
             >
-              {editingItem ? 'Save Changes' : 'Publish to Group Vault'}
+              {editingItem ? 'SAVE_CHANGES' : 'PUBLISH_TO_VAULT'}
             </button>
           </div>
         </form>
       </motion.div>
+
+      <ConfirmDialog
+        open={confirmDiscardOpen}
+        title="DISCARD_CHANGES"
+        message="You have unsaved edits. Discard them and close the editor?"
+        confirmLabel="DISCARD"
+        onCancel={() => setConfirmDiscardOpen(false)}
+        onConfirm={() => {
+          setConfirmDiscardOpen(false);
+          onClose();
+        }}
+      />
     </dialog>
   );
 }

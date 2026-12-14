@@ -91,6 +91,19 @@ export function App() {
   });
   const [vercelCloudActive, setVercelCloudActive] = useState(false);
   const lastLocalEditRef = useRef<number>(0);
+  const inFlightWritesRef = useRef<number>(0);
+  const [toast, setToast] = useState<{
+    id: number;
+    message: string;
+    kind: 'ok' | 'err';
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = (message: string, kind: 'ok' | 'err' = 'ok') => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ id: Date.now(), message, kind });
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
+  };
   const [workspace, setWorkspace] = useState<WorkspaceState>(() => loadWorkspace());
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() =>
     loadCurrentUser()
@@ -144,9 +157,13 @@ export function App() {
     let mounted = true;
 
     const pullCloud = async () => {
-      if (Date.now() - lastLocalEditRef.current < 2000) return;
+      if (inFlightWritesRef.current > 0) return;
+      if (Date.now() - lastLocalEditRef.current < 2500) return;
       const patch = await fetchVercelCloudVault(activeKey);
       if (!mounted || !patch) return;
+      if (inFlightWritesRef.current > 0 || Date.now() - lastLocalEditRef.current < 2500) {
+        return;
+      }
       setVercelCloudActive(true);
       setWorkspace((prev) => {
         const next: WorkspaceState = {
@@ -252,6 +269,28 @@ export function App() {
   const blackboardState: LiveBlackboardState =
     workspace.blackboard ?? getDefaultWorkspace().blackboard!;
 
+  const pushCloudMutation = async (
+    action: Parameters<typeof mutateVercelCloudVault>[1],
+    payload: unknown,
+    successMsg?: string
+  ) => {
+    lastLocalEditRef.current = Date.now();
+    inFlightWritesRef.current += 1;
+    try {
+      const ok = await mutateVercelCloudVault(passkey || 'CB108', action, payload);
+      if (ok) {
+        setVercelCloudActive(true);
+        if (successMsg) showToast(successMsg, 'ok');
+      } else if (vercelCloudActive) {
+        showToast('Cloud sync failed — saved locally', 'err');
+      } else if (successMsg) {
+        showToast(successMsg, 'ok');
+      }
+    } finally {
+      inFlightWritesRef.current = Math.max(0, inFlightWritesRef.current - 1);
+    }
+  };
+
   const handleSaveUser = (user: UserProfile) => {
     setCurrentUser(user);
     saveCurrentUser(user);
@@ -264,7 +303,7 @@ export function App() {
           : [...prev.members, user],
       };
     });
-    mutateVercelCloudVault(passkey || 'CB108', 'upsertMember', user).catch(() => {});
+    pushCloudMutation('upsertMember', user, `Signed in as ${user.name}`);
     if (fbState.config && cloudStatus === 'connected') {
       syncMemberToCloud(fbState.config, fbState.groupId, user).catch(() => {});
     }
@@ -281,7 +320,7 @@ export function App() {
           : [item, ...prev.items],
       };
     });
-    mutateVercelCloudVault(passkey || 'CB108', 'upsertItem', item).catch(() => {});
+    pushCloudMutation('upsertItem', item, `Saved "${item.title}"`);
     if (fbState.config && cloudStatus === 'connected') {
       syncItemToCloud(fbState.config, fbState.groupId, item).catch(() => {});
     }
@@ -502,19 +541,24 @@ export function App() {
             board={blackboardState}
             currentUser={currentUser}
             onUpdateBoard={(nextBoard) => {
+              const prevSnaps = blackboardState.snapshots?.length ?? 0;
+              const nextSnaps = nextBoard.snapshots?.length ?? 0;
+              const snapSaved = nextSnaps > prevSnaps;
               lastLocalEditRef.current = Date.now();
               updateWorkspace((prev) => ({ ...prev, blackboard: nextBoard }));
               if (boardTimerRef.current) window.clearTimeout(boardTimerRef.current);
               boardTimerRef.current = window.setTimeout(() => {
-                mutateVercelCloudVault(passkey || 'CB108', 'updateBlackboard', nextBoard).catch(
-                  () => {}
+                pushCloudMutation(
+                  'updateBlackboard',
+                  nextBoard,
+                  snapSaved ? 'Blackboard snapshot saved forever' : undefined
                 );
                 if (fbState.config && cloudStatus === 'connected') {
                   syncBlackboardToCloud(fbState.config, fbState.groupId, nextBoard).catch(
                     () => {}
                   );
                 }
-              }, 450);
+              }, snapSaved ? 50 : 450);
             }}
             onPublishNoteToVault={handlePublishBoardNote}
           />
@@ -711,6 +755,7 @@ export function App() {
 
       {/* Modals & Drawers */}
       <OnboardingModal
+        key={`onboarding-${onboardingOpen}-${currentUser?.id ?? 'anon'}`}
         open={onboardingOpen}
         canClose={Boolean(currentUser)}
         groupCode={workspace.groupCode}
@@ -720,6 +765,7 @@ export function App() {
           setCurrentUser(user);
           saveCurrentUser(user);
           setOnboardingOpen(false);
+          showToast(`Switched to ${user.name}`);
         }}
         onCreateOrUpdateUser={handleSaveUser}
         onClose={() => setOnboardingOpen(false)}
@@ -739,7 +785,7 @@ export function App() {
             ...prev,
             items: prev.items.filter((i) => i.id !== id),
           }));
-          mutateVercelCloudVault(passkey || 'CB108', 'deleteItem', { id }).catch(() => {});
+          pushCloudMutation('deleteItem', { id }, 'Entry deleted');
           if (fbState.config && cloudStatus === 'connected') {
             deleteItemFromCloud(fbState.config, fbState.groupId, id).catch(() => {});
           }
@@ -758,7 +804,12 @@ export function App() {
             }),
           }));
           if (updated) {
-            mutateVercelCloudVault(passkey || 'CB108', 'upsertItem', updated).catch(() => {});
+            const nextItem = updated as VaultItem;
+            pushCloudMutation(
+              'upsertItem',
+              nextItem,
+              nextItem.isPinned ? 'Pinned to top' : 'Unpinned'
+            );
           }
           if (updated && fbState.config && cloudStatus === 'connected') {
             syncItemToCloud(fbState.config, fbState.groupId, updated).catch(() => {});
@@ -799,13 +850,14 @@ export function App() {
                 ...prev,
                 subjects: [...prev.subjects, sub],
               }));
-              mutateVercelCloudVault(passkey || 'CB108', 'upsertSubject', sub).catch(() => {});
+              pushCloudMutation('upsertSubject', sub, `Added subject ${sub.code}`);
               if (fbState.config && cloudStatus === 'connected') {
                 syncSubjectToCloud(fbState.config, fbState.groupId, sub).catch(() => {});
               }
             }}
           />
           <FolderUploadModal
+            key={`folder-${folderUploadOpen}`}
             open={folderUploadOpen}
             subjects={workspace.subjects}
             currentUser={currentUser}
@@ -815,8 +867,10 @@ export function App() {
                 ...prev,
                 items: [...newItems, ...prev.items],
               }));
-              mutateVercelCloudVault(passkey || 'CB108', 'upsertItems', newItems).catch(
-                () => {}
+              pushCloudMutation(
+                'upsertItems',
+                newItems,
+                `Imported ${newItems.length} vault entry(ies)`
               );
               if (fbState.config && cloudStatus === 'connected') {
                 newItems.forEach((it) => {
@@ -830,6 +884,7 @@ export function App() {
       )}
 
       <CommandSearchModal
+        key={`search-${searchOpen}`}
         open={searchOpen}
         items={workspace.items}
         subjects={workspace.subjects}
@@ -878,10 +933,36 @@ export function App() {
         }}
         onImportWorkspace={(imported) => {
           updateWorkspace(() => imported);
-          mutateVercelCloudVault(passkey || 'CB108', 'replaceAll', imported).catch(() => {});
+          pushCloudMutation('replaceAll', imported, 'Workspace backup restored');
         }}
         onClose={() => setSettingsOpen(false)}
       />
+
+      {/* Snackbar / Toast Feedback */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.id}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            role="status"
+            aria-live="polite"
+            className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 telemetry-panel shadow-2xl font-mono text-xs flex items-center gap-2.5 ${
+              toast.kind === 'err'
+                ? 'border-[#FF4F00] text-[#FF4F00]'
+                : 'border-[#35D07F] text-[var(--text-primary)]'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 ${
+                toast.kind === 'err' ? 'bg-[#FF4F00]' : 'bg-[#35D07F]'
+              }`}
+            />
+            <span>{toast.message}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
