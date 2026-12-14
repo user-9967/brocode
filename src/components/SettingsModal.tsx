@@ -24,6 +24,7 @@ interface SettingsModalProps {
   firebaseConfig: FirebaseConfig | null;
   groupId: string;
   cloudStatus: 'local' | 'connected' | 'error';
+  vercelCloudActive?: boolean;
   cloudError?: string;
   workspace: WorkspaceState;
   onChangeTheme: (pref: ThemePreference) => void;
@@ -41,6 +42,7 @@ export function SettingsModal({
   firebaseConfig,
   groupId,
   cloudStatus,
+  vercelCloudActive = false,
   cloudError,
   workspace,
   onChangeTheme,
@@ -208,7 +210,7 @@ export function SettingsModal({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase">
                 <Cloud size={14} className="text-[#35D07F]" />
-                03 // GLOBAL_CLOUD_DB (FIREBASE)
+                03 // GLOBAL_CLOUD_DB ({vercelCloudActive ? 'VERCEL BLOB' : 'FIREBASE'})
               </div>
               <span
                 className={`font-mono text-[10px] font-bold px-2 py-0.5 border ${
@@ -227,7 +229,9 @@ export function SettingsModal({
               </span>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              Connect your free Firebase Firestore project so every note, syllabus, code snippet, and blackboard edit syncs across all devices worldwide.
+              {vercelCloudActive
+                ? 'Private Vercel Blob Cloud Storage is active. All notes, syllabus, code, labs, and Live Blackboard entries are stored globally for your crew.'
+                : 'Optional: Connect a Firebase Firestore project if you want secondary real-time sync.'}
             </p>
             <input
               type="text"

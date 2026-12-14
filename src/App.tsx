@@ -31,12 +31,14 @@ import {
   broadcastWorkspaceUpdate,
   connectFirebaseSync,
   deleteItemFromCloud,
+  fetchVercelCloudVault,
   getDefaultWorkspace,
   getThemePreference,
   loadCurrentUser,
   loadFirebaseConfig,
   loadGeminiKey,
   loadWorkspace,
+  mutateVercelCloudVault,
   saveCurrentUser,
   saveFirebaseConfig,
   saveGeminiKey,
@@ -73,6 +75,13 @@ const TYPE_META: Record<
 };
 
 export function App() {
+  const [passkey, setPasskey] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem('brocode_passkey_v1') ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [unlocked, setUnlocked] = useState<boolean>(() => {
     try {
       return sessionStorage.getItem('brocode_unlocked_cb108') === '1';
@@ -80,6 +89,8 @@ export function App() {
       return false;
     }
   });
+  const [vercelCloudActive, setVercelCloudActive] = useState(false);
+  const lastLocalEditRef = useRef<number>(0);
   const [workspace, setWorkspace] = useState<WorkspaceState>(() => loadWorkspace());
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() =>
     loadCurrentUser()
@@ -125,6 +136,43 @@ export function App() {
       return next;
     });
   };
+
+  // Built-in Vercel Blob Cloud sync (auto-connects globally when unlocked)
+  useEffect(() => {
+    if (!unlocked) return;
+    const activeKey = passkey || 'CB108';
+    let mounted = true;
+
+    const pullCloud = async () => {
+      if (Date.now() - lastLocalEditRef.current < 2000) return;
+      const patch = await fetchVercelCloudVault(activeKey);
+      if (!mounted || !patch) return;
+      setVercelCloudActive(true);
+      setWorkspace((prev) => {
+        const next: WorkspaceState = {
+          ...prev,
+          items: patch.items ?? prev.items,
+          subjects: patch.subjects ?? prev.subjects,
+          members: patch.members ?? prev.members,
+          blackboard: patch.blackboard ?? prev.blackboard,
+        };
+        saveWorkspaceLocal(next);
+        return next;
+      });
+    };
+
+    pullCloud();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        pullCloud();
+      }
+    }, 6000);
+
+    return () => {
+      mounted = false;
+      window.clearInterval(timer);
+    };
+  }, [unlocked, passkey]);
 
   // Multi-tab instant sync (BroadcastChannel + storage events)
   useEffect(() => {
@@ -216,6 +264,7 @@ export function App() {
           : [...prev.members, user],
       };
     });
+    mutateVercelCloudVault(passkey || 'CB108', 'upsertMember', user).catch(() => {});
     if (fbState.config && cloudStatus === 'connected') {
       syncMemberToCloud(fbState.config, fbState.groupId, user).catch(() => {});
     }
@@ -232,6 +281,7 @@ export function App() {
           : [item, ...prev.items],
       };
     });
+    mutateVercelCloudVault(passkey || 'CB108', 'upsertItem', item).catch(() => {});
     if (fbState.config && cloudStatus === 'connected') {
       syncItemToCloud(fbState.config, fbState.groupId, item).catch(() => {});
     }
@@ -296,12 +346,14 @@ export function App() {
   if (!unlocked) {
     return (
       <AccessGate
-        onUnlock={() => {
+        onUnlock={(enteredKey) => {
           try {
             sessionStorage.setItem('brocode_unlocked_cb108', '1');
+            sessionStorage.setItem('brocode_passkey_v1', enteredKey);
           } catch {
             // Ignore
           }
+          setPasskey(enteredKey);
           setUnlocked(true);
         }}
       />
@@ -450,13 +502,19 @@ export function App() {
             board={blackboardState}
             currentUser={currentUser}
             onUpdateBoard={(nextBoard) => {
+              lastLocalEditRef.current = Date.now();
               updateWorkspace((prev) => ({ ...prev, blackboard: nextBoard }));
-              if (fbState.config && cloudStatus === 'connected') {
-                if (boardTimerRef.current) window.clearTimeout(boardTimerRef.current);
-                boardTimerRef.current = window.setTimeout(() => {
-                  syncBlackboardToCloud(fbState.config!, fbState.groupId, nextBoard).catch(() => {});
-                }, 400);
-              }
+              if (boardTimerRef.current) window.clearTimeout(boardTimerRef.current);
+              boardTimerRef.current = window.setTimeout(() => {
+                mutateVercelCloudVault(passkey || 'CB108', 'updateBlackboard', nextBoard).catch(
+                  () => {}
+                );
+                if (fbState.config && cloudStatus === 'connected') {
+                  syncBlackboardToCloud(fbState.config, fbState.groupId, nextBoard).catch(
+                    () => {}
+                  );
+                }
+              }, 450);
             }}
             onPublishNoteToVault={handlePublishBoardNote}
           />
@@ -688,6 +746,7 @@ export function App() {
             ...prev,
             items: prev.items.filter((i) => i.id !== id),
           }));
+          mutateVercelCloudVault(passkey || 'CB108', 'deleteItem', { id }).catch(() => {});
           if (fbState.config && cloudStatus === 'connected') {
             deleteItemFromCloud(fbState.config, fbState.groupId, id).catch(() => {});
           }
@@ -705,6 +764,9 @@ export function App() {
               return i;
             }),
           }));
+          if (updated) {
+            mutateVercelCloudVault(passkey || 'CB108', 'upsertItem', updated).catch(() => {});
+          }
           if (updated && fbState.config && cloudStatus === 'connected') {
             syncItemToCloud(fbState.config, fbState.groupId, updated).catch(() => {});
           }
@@ -744,6 +806,7 @@ export function App() {
                 ...prev,
                 subjects: [...prev.subjects, sub],
               }));
+              mutateVercelCloudVault(passkey || 'CB108', 'upsertSubject', sub).catch(() => {});
               if (fbState.config && cloudStatus === 'connected') {
                 syncSubjectToCloud(fbState.config, fbState.groupId, sub).catch(() => {});
               }
@@ -759,6 +822,9 @@ export function App() {
                 ...prev,
                 items: [...newItems, ...prev.items],
               }));
+              mutateVercelCloudVault(passkey || 'CB108', 'upsertItems', newItems).catch(
+                () => {}
+              );
               if (fbState.config && cloudStatus === 'connected') {
                 newItems.forEach((it) => {
                   syncItemToCloud(fbState.config!, fbState.groupId, it).catch(() => {});
@@ -796,7 +862,8 @@ export function App() {
         geminiKey={geminiKey}
         firebaseConfig={fbState.config}
         groupId={fbState.groupId}
-        cloudStatus={cloudStatus}
+        cloudStatus={vercelCloudActive ? 'connected' : cloudStatus}
+        vercelCloudActive={vercelCloudActive}
         cloudError={cloudError}
         workspace={workspace}
         onChangeTheme={(pref) => {
@@ -816,7 +883,10 @@ export function App() {
           setCloudStatus('local');
           setCloudError('');
         }}
-        onImportWorkspace={(imported) => updateWorkspace(() => imported)}
+        onImportWorkspace={(imported) => {
+          updateWorkspace(() => imported);
+          mutateVercelCloudVault(passkey || 'CB108', 'replaceAll', imported).catch(() => {});
+        }}
         onClose={() => setSettingsOpen(false)}
       />
     </div>

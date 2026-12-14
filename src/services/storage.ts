@@ -371,6 +371,68 @@ export async function syncBlackboardToCloud(
   );
 }
 
+/* ---------- Built-in Vercel Blob Cloud Backend (/api/vault) ---------- */
+
+export async function fetchVercelCloudVault(
+  passkey: string
+): Promise<Partial<WorkspaceState> | null> {
+  try {
+    const res = await fetch('/api/vault', {
+      headers: { 'x-brocode-key': passkey },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      seeded: boolean;
+      items: VaultItem[] | null;
+      subjects: Subject[] | null;
+      members: UserProfile[] | null;
+      blackboard: LiveBlackboardState | null;
+    };
+    if (!data.seeded) {
+      const def = getDefaultWorkspace();
+      await mutateVercelCloudVault(passkey, 'seed', def);
+      return def;
+    }
+    return {
+      items: data.items ?? undefined,
+      subjects: data.subjects ?? undefined,
+      members: data.members ?? undefined,
+      blackboard: data.blackboard ?? undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function mutateVercelCloudVault(
+  passkey: string,
+  action:
+    | 'seed'
+    | 'replaceAll'
+    | 'upsertItem'
+    | 'upsertItems'
+    | 'deleteItem'
+    | 'upsertSubject'
+    | 'upsertMember'
+    | 'updateBlackboard',
+  payload: unknown
+): Promise<boolean> {
+  try {
+    const res = await fetch('/api/vault', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-brocode-key': passkey,
+      },
+      body: JSON.stringify({ action, payload }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export function exportWorkspaceJSON(state: WorkspaceState): void {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);

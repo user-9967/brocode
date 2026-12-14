@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { Lock, ShieldCheck } from 'lucide-react';
 
 interface AccessGateProps {
-  onUnlock: () => void;
+  onUnlock: (passkey: string) => void;
 }
 
 // SHA-256 hex of "CB108"
@@ -31,14 +31,14 @@ export function AccessGate({ onUnlock }: AccessGateProps) {
     try {
       const hash = await sha256Hex(password.trim());
       if (hash === TARGET_HASH) {
-        onUnlock();
+        onUnlock(password.trim());
       } else {
         setError('ACCESS_DENIED // INVALID PASSKEY');
       }
     } catch {
       // Fallback if WebCrypto is unavailable in non-secure context
       if (password.trim() === 'CB108') {
-        onUnlock();
+        onUnlock(password.trim());
       } else {
         setError('ACCESS_DENIED // INVALID PASSKEY');
       }
