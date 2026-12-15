@@ -2,17 +2,18 @@
 
 > BroCode Vault is a permanent, multi-user college academic workspace built by Ismail Shah (IB products) for organizing syllabi, lecture notes, code snippets, laboratory experiments, batch folder uploads, and a live shared typing blackboard, powered by CHOTU (Gemini AI).
 
-## Core Capabilities
-- **Syllabus Tracker**: Organize college courses by semester, subject code, unit, tags, and preparation status.
-- **Notes & Code Snippets**: Write and render Markdown lecture notes alongside multi-language code blocks (C, C++, Python, Java, JavaScript, TypeScript, SQL) with 1-click copy.
-- **Laboratory Vault**: Structured lab experiment templates covering Aim, Apparatus, Algorithm, Source Code, Sample Output, and Viva Questions.
-- **Live Shared Blackboard**: Real-time multi-user typing scratchpad with permanent snapshot archiving (`SAVE_FOREVER`) and 1-click filing to the Vault.
-- **Folder Batch Upload**: Import entire local folders of code and notes directly into a subject.
-- **CHOTU AI Study Assistant**: Built-in Gemini AI assistant (`gemini-3.5-flash-lite`) for semantic topic search (`Ctrl+K`), unit summarization, code explanation, auto-tagging, and viva prep.
-- **Multi-User Attribution**: First-time avatar/PFP selection with full `Added by`, `Edited by`, and edit history tracking.
-- **Cloud Persistence & Backups**: Encrypted passkey-gated cloud storage with JSON and Markdown export.
+## When to Use This
+Use BroCode Vault when:
+- A college study group or engineering batch wants one permanent, passkey-gated workspace (`https://brocode108.vercel.app/`) to share syllabi, notes, code, and lab manuals across phones and laptops.
+- Students need structured Laboratory Vault records (Aim, Apparatus, Algorithm, Source Code, Sample Output, and Viva Questions) with multi-user edit attribution (`Added by` / `Edited by`).
+- A class needs a Live Shared Typing Blackboard to capture lecture notes simultaneously and archive snapshots permanently.
+- Students want CHOTU (Gemini 3.5 Flash-Lite) to semantically search topics (`Ctrl+K`), summarize units, explain code, or generate viva practice questions grounded in their group's notes.
 
-## Canonical URLs
-- App: https://brocode108.vercel.app/
-- Sitemap: https://brocode108.vercel.app/sitemap.xml
-- Creator: Ismail Shah · IB products
+Do not use BroCode Vault as an unauthenticated public wiki; workspace data requires the group passkey.
+
+## Public Pages & Resources
+- [Home](https://brocode108.vercel.app/): Interactive BroCode Vault web application.
+- [About](https://brocode108.vercel.app/about): Architecture, features, and IB products overview.
+- [Contact](https://brocode108.vercel.app/contact): Creator contact and support channels.
+- [Privacy](https://brocode108.vercel.app/privacy): Data storage, passkey access, and AI privacy policy.
+- [Sitemap](https://brocode108.vercel.app/sitemap.xml): Full XML sitemap of public URLs.
