@@ -1,4 +1,8 @@
 {
+  "proxy": {
+    "entrypoint": "proxy.ts",
+    "matcher": ["/"]
+  },
   "headers": [
     {
       "source": "/",
@@ -27,17 +31,6 @@
     }
   ],
   "rewrites": [
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "header",
-          "key": "accept",
-          "value": ".*text/markdown.*"
-        }
-      ],
-      "destination": "/api/markdown"
-    },
     {
       "source": "/about",
       "destination": "/about.html"
