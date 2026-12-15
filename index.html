@@ -17,31 +17,105 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <title>BroCode Vault — College Syllabus, Notes & Labs</title>
+    <title>BroCode Vault — College Syllabus, Notes, Code & Labs</title>
     <meta
       name="description"
-      content="Permanent multi-user academic vault for college syllabus, notes, code snippets, lab experiments, and live blackboard."
+      content="BroCode Vault by Ismail Shah (IB products): a permanent multi-user college workspace for syllabus tracking, lecture notes, code snippets, lab experiments, folder uploads, live blackboard, and CHOTU AI search."
     />
+    <meta
+      name="keywords"
+      content="BroCode Vault, college syllabus tracker, shared college notes, coding lab vault, multi-user blackboard, AI study assistant, CHOTU AI, IB products, Ismail Shah"
+    />
+    <meta name="author" content="Ismail Shah — IB products" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://brocode108.vercel.app/" />
+    <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://brocode108.vercel.app/llms.txt" />
+
+    <!-- OpenGraph -->
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BroCode Vault" />
     <meta property="og:url" content="https://brocode108.vercel.app/" />
-    <meta property="og:title" content="BroCode Vault — Syllabus, Notes & Labs" />
+    <meta property="og:title" content="BroCode Vault — Syllabus, Notes, Code & Labs" />
     <meta
       property="og:description"
-      content="Permanent multi-user academic vault for college syllabus, notes, code snippets, lab experiments, and live blackboard."
+      content="Permanent multi-user academic vault for college syllabus, notes, code snippets, lab experiments, live blackboard, and CHOTU AI."
     />
     <meta property="og:image" content="https://brocode108.vercel.app/og-preview.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:alt" content="BroCode Vault — College Syllabus, Notes & Labs" />
+
+    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="BroCode Vault — Syllabus, Notes & Labs" />
+    <meta name="twitter:title" content="BroCode Vault — Syllabus, Notes, Code & Labs" />
     <meta
       name="twitter:description"
-      content="Permanent multi-user academic vault for college syllabus, notes, code snippets, lab experiments, and live blackboard."
+      content="Permanent multi-user academic vault for college syllabus, notes, code snippets, lab experiments, live blackboard, and CHOTU AI."
     />
     <meta name="twitter:image" content="https://brocode108.vercel.app/og-preview.jpg" />
     <meta name="theme-color" content="#FF4F00" />
+
+    <!-- Structured Data for Search & Generative AI Engines (SEO + GEO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "BroCode Vault",
+            "url": "https://brocode108.vercel.app/",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Web",
+            "description": "A permanent, multi-user college workspace for sharing syllabi, Markdown lecture notes, code snippets, laboratory experiments, batch folder uploads, and a live typing blackboard with CHOTU AI search.",
+            "image": "https://brocode108.vercel.app/og-preview.jpg",
+            "author": {
+              "@type": "Person",
+              "name": "Ismail Shah"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "IB products"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is BroCode Vault?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "BroCode Vault is a multi-user college academic hub built by Ismail Shah (IB products) where student groups store syllabi, notes, code snippets, lab experiments, and live blackboard notes permanently in the cloud."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does CHOTU AI help students in BroCode Vault?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "CHOTU uses Gemini AI to search notes semantically, summarize syllabus units, explain pasted lab code, auto-tag entries, and generate practical viva questions."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>BroCode Vault — College Syllabus, Notes, Code &amp; Labs</h1>
+        <p>
+          Permanent multi-user college workspace built by Ismail Shah (IB products) for syllabus tracking, lecture notes, code snippets, laboratory experiments, batch folder uploads, live shared blackboard, and CHOTU AI search.
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

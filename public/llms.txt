@@ -1,0 +1,18 @@
+# BroCode Vault
+
+> BroCode Vault is a permanent, multi-user college academic workspace built by Ismail Shah (IB products) for organizing syllabi, lecture notes, code snippets, laboratory experiments, batch folder uploads, and a live shared typing blackboard, powered by CHOTU (Gemini AI).
+
+## Core Capabilities
+- **Syllabus Tracker**: Organize college courses by semester, subject code, unit, tags, and preparation status.
+- **Notes & Code Snippets**: Write and render Markdown lecture notes alongside multi-language code blocks (C, C++, Python, Java, JavaScript, TypeScript, SQL) with 1-click copy.
+- **Laboratory Vault**: Structured lab experiment templates covering Aim, Apparatus, Algorithm, Source Code, Sample Output, and Viva Questions.
+- **Live Shared Blackboard**: Real-time multi-user typing scratchpad with permanent snapshot archiving (`SAVE_FOREVER`) and 1-click filing to the Vault.
+- **Folder Batch Upload**: Import entire local folders of code and notes directly into a subject.
+- **CHOTU AI Study Assistant**: Built-in Gemini AI assistant (`gemini-3.5-flash-lite`) for semantic topic search (`Ctrl+K`), unit summarization, code explanation, auto-tagging, and viva prep.
+- **Multi-User Attribution**: First-time avatar/PFP selection with full `Added by`, `Edited by`, and edit history tracking.
+- **Cloud Persistence & Backups**: Encrypted passkey-gated cloud storage with JSON and Markdown export.
+
+## Canonical URLs
+- App: https://brocode108.vercel.app/
+- Sitemap: https://brocode108.vercel.app/sitemap.xml
+- Creator: Ismail Shah · IB products
