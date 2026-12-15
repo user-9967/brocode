@@ -7,6 +7,7 @@ const seedIsmail: AuthorStamp = {
   avatarValue: 'terminal',
   color: '#FF4F00',
   timestamp: '2026-10-12T09:30:00.000Z',
+  isFounder: true,
 };
 
 export const SEED_MEMBERS: UserProfile[] = [
@@ -18,6 +19,8 @@ export const SEED_MEMBERS: UserProfile[] = [
     avatarValue: 'terminal',
     color: '#FF4F00',
     joinedAt: '2026-10-12T09:30:00.000Z',
+    isFounder: true,
+    hasPassword: false,
   },
 ];
 

@@ -31,15 +31,18 @@ import {
   applyThemePreference,
   broadcastWorkspaceUpdate,
   connectFirebaseSync,
+  createUniqueId,
   deleteItemFromCloud,
   estimateLocalStorageStats,
   fetchVercelCloudVault,
   getDefaultWorkspace,
   getThemePreference,
+  isFounderEntity,
   loadCurrentUser,
   loadFirebaseConfig,
   loadGeminiKey,
   loadWorkspace,
+  makeAuthorStamp,
   mutateVercelCloudVault,
   saveCurrentUser,
   saveFirebaseConfig,
@@ -48,10 +51,9 @@ import {
   subscribeLocalBroadcast,
   syncBlackboardToCloud,
   syncItemToCloud,
-  syncMemberToCloud,
   syncSubjectToCloud,
 } from './services/storage';
-import { AuthorChip, CleanAvatarBadge } from './components/AvatarBadge';
+import { AuthorChip, CleanAvatarBadge, FounderBadge } from './components/AvatarBadge';
 import { OnboardingModal } from './components/OnboardingModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { ItemEditorModal } from './components/ItemEditorModal';
@@ -72,7 +74,7 @@ const TYPE_META: Record<
   { label: string; Icon: typeof BookOpen; accent: string }
 > = {
   syllabus: { label: 'SYLLABUS', Icon: BookOpen, accent: 'text-[#38BDF8]' },
-  note: { label: 'NOTE', Icon: FileText, accent: 'text-[#EDEAE0]' },
+  note: { label: 'NOTE', Icon: FileText, accent: 'text-[var(--text-primary)]' },
   code: { label: 'CODE', Icon: Code2, accent: 'text-[#35D07F]' },
   lab: { label: 'LAB_VAULT', Icon: FlaskConical, accent: 'text-[#FF4F00]' },
 };
@@ -98,6 +100,7 @@ export function App() {
   const storage85ShownRef = useRef(false);
   const lastLocalEditRef = useRef<number>(0);
   const inFlightWritesRef = useRef<number>(0);
+  const hasUnsyncedEditRef = useRef<boolean>(false);
   const [toast, setToast] = useState<{
     id: number;
     message: string;
@@ -157,17 +160,26 @@ export function App() {
   };
 
   // Built-in Vercel Blob Cloud sync (auto-connects globally when unlocked)
+  // Skipped when custom Firebase sync is active so backends don't overwrite each other.
   useEffect(() => {
-    if (!unlocked) return;
+    if (!unlocked || fbState.config) return;
     const activeKey = passkey || 'CB108';
     let mounted = true;
+    const isBoardMode = mode === 'blackboard';
 
-    const pullCloud = async () => {
-      if (inFlightWritesRef.current > 0) return;
+    const pullCloud = async (blackboardOnly = false) => {
+      if (inFlightWritesRef.current > 0 || hasUnsyncedEditRef.current) return;
       if (Date.now() - lastLocalEditRef.current < 2500) return;
-      const patch = await fetchVercelCloudVault(activeKey);
+      const patch = await fetchVercelCloudVault(
+        activeKey,
+        blackboardOnly ? { blackboardOnly: true } : undefined
+      );
       if (!mounted || !patch) return;
-      if (inFlightWritesRef.current > 0 || Date.now() - lastLocalEditRef.current < 2500) {
+      if (
+        inFlightWritesRef.current > 0 ||
+        hasUnsyncedEditRef.current ||
+        Date.now() - lastLocalEditRef.current < 2500
+      ) {
         return;
       }
       setVercelCloudActive(true);
@@ -191,21 +203,27 @@ export function App() {
       });
     };
 
-    pullCloud();
-    const onFocus = () => pullCloud();
+    pullCloud(false);
+    const onFocus = () => pullCloud(false);
     window.addEventListener('focus', onFocus);
+    const intervalMs = isBoardMode ? 4000 : 15000;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        pullCloud();
+        pullCloud(isBoardMode);
       }
-    }, 30000);
+    }, intervalMs);
 
     return () => {
       mounted = false;
       window.removeEventListener('focus', onFocus);
       window.clearInterval(timer);
     };
-  }, [unlocked, passkey]);
+  }, [unlocked, passkey, mode, fbState.config]);
+
+  const resolvedViewingItem = useMemo(() => {
+    if (!viewingItem) return null;
+    return workspace.items.find((i) => i.id === viewingItem.id) ?? viewingItem;
+  }, [workspace.items, viewingItem]);
 
   // Multi-tab instant sync (BroadcastChannel + storage events)
   useEffect(() => {
@@ -285,7 +303,7 @@ export function App() {
   const blackboardState: LiveBlackboardState =
     workspace.blackboard ?? getDefaultWorkspace().blackboard!;
 
-  const pushCloudMutation = async (
+  const pushCloudMutation = async <T = Record<string, unknown>,>(
     action: Parameters<typeof mutateVercelCloudVault>[1],
     payload: unknown,
     successMsg?: string
@@ -293,24 +311,32 @@ export function App() {
     lastLocalEditRef.current = Date.now();
     inFlightWritesRef.current += 1;
     try {
-      const ok = await mutateVercelCloudVault(passkey || 'CB108', action, payload);
-      if (ok) {
+      const res = await mutateVercelCloudVault<T>(passkey || 'CB108', action, payload);
+      if (res.ok) {
+        hasUnsyncedEditRef.current = false;
         setVercelCloudActive(true);
         if (successMsg) showToast(successMsg, 'ok');
-      } else if (vercelCloudActive) {
-        showToast('Cloud sync failed — saved locally', 'err');
-      } else if (successMsg) {
-        showToast(successMsg, 'ok');
+      } else {
+        hasUnsyncedEditRef.current = true;
+        showToast(res.error || 'Cloud sync failed — saved locally', 'err');
       }
+      return res;
     } finally {
       inFlightWritesRef.current = Math.max(0, inFlightWritesRef.current - 1);
     }
   };
 
-  const handleSaveUser = (user: UserProfile) => {
+  const handleAuthenticatedUser = (
+    user: UserProfile,
+    updatedMembers?: UserProfile[],
+    message?: string
+  ) => {
     setCurrentUser(user);
     saveCurrentUser(user);
     updateWorkspace((prev) => {
+      if (updatedMembers) {
+        return { ...prev, members: updatedMembers };
+      }
       const exists = prev.members.some((m) => m.id === user.id);
       return {
         ...prev,
@@ -319,10 +345,7 @@ export function App() {
           : [...prev.members, user],
       };
     });
-    pushCloudMutation('upsertMember', user, `Signed in as ${user.name}`);
-    if (fbState.config && cloudStatus === 'connected') {
-      syncMemberToCloud(fbState.config, fbState.groupId, user).catch(() => {});
-    }
+    if (message) showToast(message, 'ok');
     setOnboardingOpen(false);
   };
 
@@ -347,16 +370,9 @@ export function App() {
 
   const handlePublishBoardNote = (noteText: string, title?: string) => {
     if (!currentUser) return;
-    const stamp = {
-      userId: currentUser.id,
-      name: currentUser.name,
-      avatarType: currentUser.avatarType,
-      avatarValue: currentUser.avatarValue,
-      color: currentUser.color,
-      timestamp: new Date().toISOString(),
-    };
+    const stamp = makeAuthorStamp(currentUser);
     setEditingItem({
-      id: `item-${Date.now().toString(36)}`,
+      id: createUniqueId('item'),
       type: 'note',
       subjectId: workspace.subjects[0]?.id ?? '',
       semester: 'Semester 3',
@@ -454,9 +470,11 @@ export function App() {
               onClick={() => {
                 try {
                   sessionStorage.removeItem('brocode_unlocked_cb108');
+                  sessionStorage.removeItem('brocode_passkey_v1');
                 } catch {
                   // Ignore
                 }
+                setPasskey('');
                 setUnlocked(false);
               }}
               aria-label="Lock Vault"
@@ -513,7 +531,7 @@ export function App() {
                 setAiFocusItem(null);
                 setAiOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border border-white/30 bg-[var(--bg-elevated)] hover:border-white font-mono text-xs font-bold text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border border-[var(--border-strong)] bg-[#161A1E] hover:border-[#FF4F00] font-mono text-xs font-bold text-white cursor-pointer"
             >
               <Sparkles size={13} className="text-white" />
               <span>CHOTU</span>
@@ -553,6 +571,7 @@ export function App() {
                 >
                   <CleanAvatarBadge user={currentUser} size="xs" />
                   <span className="font-mono text-xs">{currentUser.name}</span>
+                  {isFounderEntity(currentUser) && <FounderBadge compact />}
                 </button>
               )}
 
@@ -569,9 +588,11 @@ export function App() {
                 onClick={() => {
                   try {
                     sessionStorage.removeItem('brocode_unlocked_cb108');
+                    sessionStorage.removeItem('brocode_passkey_v1');
                   } catch {
                     // Ignore
                   }
+                  setPasskey('');
                   setUnlocked(false);
                 }}
                 title="Lock Vault"
@@ -596,25 +617,46 @@ export function App() {
           <LiveBlackboard
             board={blackboardState}
             currentUser={currentUser}
-            onUpdateBoard={(nextBoard) => {
+            onUpdateBoard={(nextBoard, meta) => {
               const prevSnaps = blackboardState.snapshots?.length ?? 0;
               const nextSnaps = nextBoard.snapshots?.length ?? 0;
               const snapSaved = nextSnaps > prevSnaps;
-              lastLocalEditRef.current = Date.now();
+              const baseVersion = blackboardState.version ?? 0;
+              const writeAt = Date.now();
+              lastLocalEditRef.current = writeAt;
               updateWorkspace((prev) => ({ ...prev, blackboard: nextBoard }));
               if (boardTimerRef.current) window.clearTimeout(boardTimerRef.current);
-              boardTimerRef.current = window.setTimeout(() => {
-                pushCloudMutation(
+              boardTimerRef.current = window.setTimeout(async () => {
+                const res = await pushCloudMutation<{
+                  blackboard?: LiveBlackboardState;
+                  mergedConflict?: boolean;
+                }>(
                   'updateBlackboard',
-                  nextBoard,
+                  {
+                    board: nextBoard,
+                    baseVersion,
+                    deletedSnapshotId: meta?.deletedSnapshotId,
+                  },
                   snapSaved ? 'Blackboard snapshot saved forever' : undefined
                 );
+                if (res.ok && res.data?.blackboard) {
+                  const serverBoard = res.data.blackboard;
+                  if (lastLocalEditRef.current <= writeAt) {
+                    updateWorkspace((prev) => ({
+                      ...prev,
+                      blackboard: serverBoard,
+                    }));
+                  }
+                  if (res.data.mergedConflict) {
+                    showToast('Merged concurrent blackboard edit', 'ok');
+                  }
+                }
                 if (fbState.config && cloudStatus === 'connected') {
                   syncBlackboardToCloud(fbState.config, fbState.groupId, nextBoard).catch(
                     () => {}
                   );
                 }
-              }, snapSaved ? 50 : 450);
+              }, snapSaved || meta?.deletedSnapshotId ? 50 : 450);
             }}
             onPublishNoteToVault={handlePublishBoardNote}
           />
@@ -814,22 +856,21 @@ export function App() {
         key={`onboarding-${onboardingOpen}-${currentUser?.id ?? 'anon'}`}
         open={onboardingOpen}
         canClose={Boolean(currentUser)}
-        groupCode={workspace.groupCode}
+        passkey={passkey || 'CB108'}
         existingMembers={workspace.members}
         currentUser={currentUser}
-        onSelectExisting={(user) => {
-          setCurrentUser(user);
-          saveCurrentUser(user);
-          setOnboardingOpen(false);
-          showToast(`Switched to ${user.name}`);
+        onAuthenticated={handleAuthenticatedUser}
+        onSignOut={() => {
+          saveCurrentUser(null);
+          setCurrentUser(null);
+          showToast('Signed out from this browser');
         }}
-        onCreateOrUpdateUser={handleSaveUser}
         onClose={() => setOnboardingOpen(false)}
       />
 
       <ItemDetailModal
-        item={viewingItem}
-        subject={viewingItem ? subjectMap.get(viewingItem.subjectId) : undefined}
+        item={resolvedViewingItem}
+        subject={resolvedViewingItem ? subjectMap.get(resolvedViewingItem.subjectId) : undefined}
         onClose={() => setViewingItem(null)}
         onEdit={(item) => {
           setViewingItem(null);
@@ -966,7 +1007,7 @@ export function App() {
         geminiKey={geminiKey}
         firebaseConfig={fbState.config}
         groupId={fbState.groupId}
-        cloudStatus={vercelCloudActive ? 'connected' : cloudStatus}
+        cloudStatus={fbState.config ? cloudStatus : vercelCloudActive ? 'connected' : cloudStatus}
         vercelCloudActive={vercelCloudActive}
         storageStats={cloudStorageStats ?? estimateLocalStorageStats(workspace)}
         cloudError={cloudError}

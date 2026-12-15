@@ -10,6 +10,7 @@ import type {
   VaultItem,
 } from '../types';
 import { aiAutoTagAndSummarize } from '../services/ai';
+import { createUniqueId, makeAuthorStamp } from '../services/storage';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface ItemEditorModalProps {
@@ -88,7 +89,7 @@ export function ItemEditorModal({
     setCodeBlocks((prev) => [
       ...prev,
       {
-        id: `cb-${Date.now().toString(36)}`,
+        id: createUniqueId('cb'),
         filename: `snippet_${prev.length + 1}.cpp`,
         language: 'cpp',
         code: '',
@@ -118,16 +119,8 @@ export function ItemEditorModal({
     e.preventDefault();
     if (!title.trim()) return;
 
-    const now = new Date().toISOString();
     const subject = subjects.find((s) => s.id === subjectId);
-    const stamp = {
-      userId: currentUser.id,
-      name: currentUser.name,
-      avatarType: currentUser.avatarType,
-      avatarValue: currentUser.avatarValue,
-      color: currentUser.color,
-      timestamp: now,
-    };
+    const stamp = makeAuthorStamp(currentUser);
 
     const cleanedTags = tagsInput
       .split(',')
@@ -141,7 +134,7 @@ export function ItemEditorModal({
       .filter(Boolean);
 
     const nextItem: VaultItem = {
-      id: editingItem?.id ?? `item-${Date.now().toString(36)}`,
+      id: editingItem?.id ?? createUniqueId('item'),
       type,
       subjectId,
       semester: subject?.semester ?? 'Semester 3',

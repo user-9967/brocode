@@ -115,7 +115,7 @@ export function AIAssistantDrawer({
             className="fixed right-0 top-0 bottom-0 z-50 w-[min(100vw,440px)] bg-[var(--bg-surface)] border-l border-[var(--border-strong)] flex flex-col shadow-2xl"
           >
             {/* Clean Conversational Header */}
-            <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-[var(--border-subtle)] bg-[#161A1E] text-white flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-full bg-white text-[#161A1E] flex items-center justify-center shadow-sm">
                   <Sparkles size={16} />
@@ -124,7 +124,7 @@ export function AIAssistantDrawer({
                   <h2 className="font-display font-bold text-base tracking-tight text-white leading-none">
                     CHOTU
                   </h2>
-                  <p className="text-xs text-[var(--text-secondary)] mt-1">
+                  <p className="text-xs text-[#9ba3ae] mt-1">
                     Study Assistant
                   </p>
                 </div>
@@ -135,7 +135,7 @@ export function AIAssistantDrawer({
                   onClick={() => setMessages([INITIAL_MESSAGE])}
                   title="New chat"
                   aria-label="New chat"
-                  className="p-2 rounded-full hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-white transition-colors cursor-pointer"
+                  className="p-2 rounded-full hover:bg-white/10 text-[#9ba3ae] hover:text-white transition-colors cursor-pointer"
                 >
                   <RotateCcw size={15} />
                 </button>
@@ -143,7 +143,7 @@ export function AIAssistantDrawer({
                   type="button"
                   onClick={onClose}
                   aria-label="Close CHOTU"
-                  className="p-2 rounded-full hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-white transition-colors cursor-pointer"
+                  className="p-2 rounded-full hover:bg-white/10 text-[#9ba3ae] hover:text-white transition-colors cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -175,11 +175,11 @@ export function AIAssistantDrawer({
                     </div>
                   </div>
                 ) : (
-                  <div key={m.id} className="pl-3.5 border-l-2 border-white/25 space-y-1">
-                    <div className="text-[11px] font-semibold tracking-wide text-white/90">
+                  <div key={m.id} className="pl-3.5 border-l-2 border-[var(--border-strong)] space-y-1">
+                    <div className="text-[11px] font-semibold tracking-wide text-[var(--text-primary)]">
                       CHOTU
                     </div>
-                    <div className="text-sm leading-relaxed text-[var(--text-primary)] space-y-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_code]:font-mono [&_code]:text-xs [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:bg-[var(--bg-elevated)] [&_pre]:p-3 [&_pre]:rounded-xl [&_pre]:bg-[#0d1117] [&_pre]:overflow-x-auto [&_pre]:text-xs">
+                    <div className="text-sm leading-relaxed text-[var(--text-primary)] space-y-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_code]:font-mono [&_code]:text-xs [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:bg-[var(--bg-elevated)] [&_pre]:p-3 [&_pre]:rounded-xl [&_pre]:bg-[#0d1117] [&_pre]:text-slate-100 [&_pre]:overflow-x-auto [&_pre]:text-xs">
                       <Markdown>{m.text}</Markdown>
                     </div>
                   </div>
@@ -200,7 +200,7 @@ export function AIAssistantDrawer({
                   key={qp}
                   type="button"
                   onClick={() => sendQuestion(qp)}
-                  className="text-xs px-3 py-1.5 rounded-full bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-white/40 text-[var(--text-secondary)] hover:text-white transition-all cursor-pointer"
+                  className="text-xs px-3 py-1.5 rounded-full bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all cursor-pointer"
                 >
                   {qp}
                 </button>
@@ -215,7 +215,7 @@ export function AIAssistantDrawer({
               }}
               className="p-4 pt-2"
             >
-              <div className="flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-strong)] focus-within:border-white transition-colors">
+              <div className="flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-strong)] focus-within:border-[var(--text-primary)] transition-colors">
                 <input
                   type="text"
                   autoFocus
@@ -228,7 +228,7 @@ export function AIAssistantDrawer({
                   type="submit"
                   disabled={!input.trim() || loading}
                   aria-label="Send message"
-                  className="w-8 h-8 rounded-full bg-white text-[#161A1E] hover:bg-[#EDEAE0] disabled:opacity-35 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                  className="w-8 h-8 rounded-full bg-[#161A1E] text-white hover:bg-[#FF4F00] border border-white/20 disabled:opacity-35 flex items-center justify-center transition-all cursor-pointer shrink-0"
                 >
                   <ArrowUp size={16} strokeWidth={2.5} />
                 </button>

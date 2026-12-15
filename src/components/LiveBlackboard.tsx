@@ -14,13 +14,17 @@ import type {
   LiveBlackboardState,
   UserProfile,
 } from '../types';
-import { CleanAvatarBadge } from './AvatarBadge';
+import { CleanAvatarBadge, FounderBadge } from './AvatarBadge';
 import { ConfirmDialog } from './ConfirmDialog';
+import { createUniqueId, isFounderEntity, makeAuthorStamp } from '../services/storage';
 
 interface LiveBlackboardProps {
   board: LiveBlackboardState;
   currentUser: UserProfile;
-  onUpdateBoard: (next: LiveBlackboardState) => void;
+  onUpdateBoard: (
+    next: LiveBlackboardState,
+    meta?: { deletedSnapshotId?: string }
+  ) => void;
   onPublishNoteToVault: (noteText: string, title?: string) => void;
 }
 
@@ -34,19 +38,12 @@ export function LiveBlackboard({
   const [pendingDeleteSnap, setPendingDeleteSnap] = useState<BlackboardSnapshot | null>(null);
   const snapshots = board.snapshots ?? [];
 
-  const makeStamp = () => ({
-    userId: currentUser.id,
-    name: currentUser.name,
-    avatarType: currentUser.avatarType,
-    avatarValue: currentUser.avatarValue,
-    color: currentUser.color,
-    timestamp: new Date().toISOString(),
-  });
+  const makeStamp = () => makeAuthorStamp(currentUser);
 
   const handleSaveSnapshot = () => {
     if (!board.liveNotes.trim()) return;
     const snap: BlackboardSnapshot = {
-      id: `snap-${Date.now().toString(36)}`,
+      id: createUniqueId('snap'),
       title: board.title.trim() || `Board Snapshot ${snapshots.length + 1}`,
       content: board.liveNotes,
       savedBy: makeStamp(),
@@ -68,10 +65,13 @@ export function LiveBlackboard({
   };
 
   const handleDeleteSnapshot = (id: string) => {
-    onUpdateBoard({
-      ...board,
-      snapshots: snapshots.filter((s) => s.id !== id),
-    });
+    onUpdateBoard(
+      {
+        ...board,
+        snapshots: snapshots.filter((s) => s.id !== id),
+      },
+      { deletedSnapshotId: id }
+    );
   };
 
   const handleCopy = async () => {
@@ -162,9 +162,10 @@ export function LiveBlackboard({
         <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
           <div className="flex items-center gap-3">
             {board.lastEditedBy ? (
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5 flex-wrap">
                 <CleanAvatarBadge user={board.lastEditedBy} size="xs" />
-                LAST_EDIT: {board.lastEditedBy.name}
+                <span>LAST_EDIT: {board.lastEditedBy.name}</span>
+                {isFounderEntity(board.lastEditedBy) && <FounderBadge compact />}
               </span>
             ) : (
               <span>READY</span>
@@ -222,9 +223,10 @@ export function LiveBlackboard({
                   {snap.content}
                 </p>
                 <div className="flex items-center justify-between text-[10px] font-mono text-[var(--text-muted)] pt-1 border-t border-[var(--border-subtle)]">
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-1.5 flex-wrap">
                     <CleanAvatarBadge user={snap.savedBy} size="xs" />
-                    {snap.savedBy.name}
+                    <span>{snap.savedBy.name}</span>
+                    {isFounderEntity(snap.savedBy) && <FounderBadge compact />}
                   </span>
                   <span className="flex items-center gap-1">
                     <Clock size={10} />

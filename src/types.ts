@@ -10,6 +10,10 @@ export interface UserProfile {
   avatarValue: string;
   color: string;
   joinedAt: string;
+  isFounder?: boolean;
+  hasPassword?: boolean;
+  /** Used only for offline local fallback when /api/vault is unavailable */
+  passwordHash?: string;
 }
 
 export interface AuthorStamp {
@@ -19,6 +23,7 @@ export interface AuthorStamp {
   avatarValue: string;
   color: string;
   timestamp: string;
+  isFounder?: boolean;
 }
 
 export interface EditLogEntry extends AuthorStamp {
@@ -92,6 +97,7 @@ export interface LiveBlackboardState {
   strokes: BlackboardStroke[];
   snapshots?: BlackboardSnapshot[];
   lastEditedBy?: AuthorStamp;
+  version?: number;
 }
 
 export interface FirebaseConfig {

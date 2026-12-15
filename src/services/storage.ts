@@ -121,10 +121,58 @@ export function saveWorkspaceLocal(
   }
 }
 
+export function createUniqueId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function normalizeMemberName(name: string): string {
+  return name
+    .trim()
+    .replace(/\s*\(founder\)\s*$/i, '')
+    .replace(/\s+founder\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+export function isFounderEntity(entity?: {
+  id?: string;
+  userId?: string;
+  name?: string;
+  isFounder?: boolean;
+} | null): boolean {
+  if (!entity) return false;
+  return Boolean(
+    entity.isFounder ||
+      entity.id === 'seed-ismail' ||
+      entity.userId === 'seed-ismail' ||
+      (entity.name && normalizeMemberName(entity.name) === 'ismail')
+  );
+}
+
+export function makeAuthorStamp(user: UserProfile) {
+  return {
+    userId: user.id,
+    name: user.name,
+    avatarType: user.avatarType,
+    avatarValue: user.avatarValue,
+    color: user.color,
+    timestamp: new Date().toISOString(),
+    isFounder: isFounderEntity(user),
+  };
+}
+
 export function loadCurrentUser(): UserProfile | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
-    return raw ? (JSON.parse(raw) as UserProfile) : null;
+    const raw = sessionStorage.getItem(STORAGE_KEYS.CURRENT_USER);
+    if (!raw) {
+      // Remove any legacy persistent login left by earlier versions (Lab PC safety)
+      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+      return null;
+    }
+    return JSON.parse(raw) as UserProfile;
   } catch {
     return null;
   }
@@ -132,10 +180,11 @@ export function loadCurrentUser(): UserProfile | null {
 
 export function saveCurrentUser(user: UserProfile | null): void {
   try {
+    localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
     if (user) {
-      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
+      sessionStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
     } else {
-      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+      sessionStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
     }
   } catch {
     // Ignore
@@ -374,24 +423,34 @@ export async function syncBlackboardToCloud(
 
 /* ---------- Built-in Vercel Blob Cloud Backend (/api/vault) ---------- */
 
+export interface CloudMutationResult<T = Record<string, unknown>> {
+  ok: boolean;
+  status: number;
+  error?: string;
+  data?: T;
+  offline?: boolean;
+}
+
 export async function fetchVercelCloudVault(
-  passkey: string
+  passkey: string,
+  options?: { blackboardOnly?: boolean }
 ): Promise<(Partial<WorkspaceState> & { storage?: StorageStats }) | null> {
   try {
-    const res = await fetch('/api/vault', {
+    const qs = options?.blackboardOnly ? '?blackboardOnly=1' : '';
+    const res = await fetch(`/api/vault${qs}`, {
       headers: { 'x-brocode-key': passkey },
       cache: 'no-store',
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
       seeded: boolean;
-      items: VaultItem[] | null;
-      subjects: Subject[] | null;
+      items?: VaultItem[] | null;
+      subjects?: Subject[] | null;
       members: UserProfile[] | null;
       blackboard: LiveBlackboardState | null;
       storage?: StorageStats;
     };
-    if (!data.seeded) {
+    if (!data.seeded && !options?.blackboardOnly) {
       const def = getDefaultWorkspace();
       await mutateVercelCloudVault(passkey, 'seed', def);
       return { ...def, storage: data.storage };
@@ -418,7 +477,7 @@ export function estimateLocalStorageStats(state: WorkspaceState): StorageStats {
   };
 }
 
-export async function mutateVercelCloudVault(
+export async function mutateVercelCloudVault<T = Record<string, unknown>>(
   passkey: string,
   action:
     | 'seed'
@@ -428,9 +487,12 @@ export async function mutateVercelCloudVault(
     | 'deleteItem'
     | 'upsertSubject'
     | 'upsertMember'
+    | 'registerMember'
+    | 'loginMember'
+    | 'updateMemberProfile'
     | 'updateBlackboard',
   payload: unknown
-): Promise<boolean> {
+): Promise<CloudMutationResult<T>> {
   try {
     const res = await fetch('/api/vault', {
       method: 'POST',
@@ -440,10 +502,168 @@ export async function mutateVercelCloudVault(
       },
       body: JSON.stringify({ action, payload }),
     });
-    return res.ok;
+    const text = await res.text().catch(() => '');
+    let parsed = {} as T & { error?: string };
+    let hasJsonError = false;
+    try {
+      if (text) {
+        parsed = JSON.parse(text) as T & { error?: string };
+        hasJsonError = typeof parsed.error === 'string';
+      }
+    } catch {
+      // Static 404 HTML page in local vite dev without Vercel functions
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: parsed.error || `Request failed (${res.status})`,
+        offline: res.status === 404 && !hasJsonError,
+      };
+    }
+    return { ok: true, status: res.status, data: parsed };
   } catch {
-    return false;
+    return { ok: false, status: 0, error: 'Network error', offline: true };
   }
+}
+
+async function sha256Local(text: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return text;
+}
+
+export async function loginMemberWithPassword(
+  passkey: string,
+  name: string,
+  password: string,
+  localMembers: UserProfile[]
+): Promise<{
+  ok: boolean;
+  error?: string;
+  member?: UserProfile;
+  members?: UserProfile[];
+  passwordClaimed?: boolean;
+}> {
+  const res = await mutateVercelCloudVault<{
+    member: UserProfile;
+    members: UserProfile[];
+    passwordClaimed?: boolean;
+  }>(passkey, 'loginMember', { name, password });
+
+  if (res.ok && res.data?.member) {
+    return {
+      ok: true,
+      member: res.data.member,
+      members: res.data.members,
+      passwordClaimed: res.data.passwordClaimed,
+    };
+  }
+  if (!res.offline) {
+    return { ok: false, error: res.error || 'Login failed.' };
+  }
+
+  // Offline local dev fallback
+  const norm = normalizeMemberName(name);
+  const idx = localMembers.findIndex((m) => normalizeMemberName(m.name) === norm);
+  if (idx === -1) {
+    return { ok: false, error: 'User name not found. Create an account first.' };
+  }
+  const existing = localMembers[idx];
+  const passHash = await sha256Local(password);
+  if (existing.passwordHash) {
+    if (existing.passwordHash !== passHash) {
+      return { ok: false, error: `Wrong password for "${existing.name}".` };
+    }
+    return { ok: true, member: existing, members: localMembers };
+  }
+  const updated: UserProfile = {
+    ...existing,
+    isFounder: isFounderEntity(existing),
+    hasPassword: true,
+    passwordHash: passHash,
+  };
+  return {
+    ok: true,
+    member: updated,
+    members: localMembers.map((m, i) => (i === idx ? updated : m)),
+    passwordClaimed: true,
+  };
+}
+
+export async function registerMemberWithPassword(
+  passkey: string,
+  member: UserProfile,
+  password: string,
+  localMembers: UserProfile[]
+): Promise<{
+  ok: boolean;
+  error?: string;
+  member?: UserProfile;
+  members?: UserProfile[];
+}> {
+  const res = await mutateVercelCloudVault<{
+    member: UserProfile;
+    members: UserProfile[];
+  }>(passkey, 'registerMember', { member, password });
+
+  if (res.ok && res.data?.member) {
+    return { ok: true, member: res.data.member, members: res.data.members };
+  }
+  if (!res.offline) {
+    return { ok: false, error: res.error || 'Could not register account.' };
+  }
+
+  // Offline local dev fallback
+  const norm = normalizeMemberName(member.name);
+  if (norm === 'ismail' || localMembers.some((m) => normalizeMemberName(m.name) === norm)) {
+    return {
+      ok: false,
+      error: 'This name already exists. Enter its password to log in.',
+    };
+  }
+  const passHash = await sha256Local(password);
+  const created: UserProfile = {
+    ...member,
+    isFounder: false,
+    hasPassword: true,
+    passwordHash: passHash,
+  };
+  return { ok: true, member: created, members: [...localMembers, created] };
+}
+
+export async function updateMemberProfileCloud(
+  passkey: string,
+  payload: UserProfile & { currentPassword?: string; newPassword?: string },
+  localMembers: UserProfile[]
+): Promise<{
+  ok: boolean;
+  error?: string;
+  member?: UserProfile;
+  members?: UserProfile[];
+}> {
+  const res = await mutateVercelCloudVault<{
+    member: UserProfile;
+    members: UserProfile[];
+  }>(passkey, 'updateMemberProfile', payload);
+
+  if (res.ok && res.data?.member) {
+    return { ok: true, member: res.data.member, members: res.data.members };
+  }
+  if (!res.offline) {
+    return { ok: false, error: res.error || 'Profile update failed.' };
+  }
+
+  const norm = normalizeMemberName(payload.name);
+  if (localMembers.some((m) => m.id !== payload.id && normalizeMemberName(m.name) === norm)) {
+    return { ok: false, error: 'That name is already taken.' };
+  }
+  const nextMembers = localMembers.map((m) => (m.id === payload.id ? payload : m));
+  return { ok: true, member: payload, members: nextMembers };
 }
 
 export function exportWorkspaceJSON(state: WorkspaceState): void {

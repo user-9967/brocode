@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { FolderUp, FileCode2, FileText, X, Check } from 'lucide-react';
+import { createUniqueId, makeAuthorStamp } from '../services/storage';
 import type {
   CodeBlock,
   ItemType,
@@ -142,22 +143,14 @@ export function FolderUploadModal({
 
   const handleConfirmImport = () => {
     if (files.length === 0) return;
-    const now = new Date().toISOString();
     const subject = subjects.find((s) => s.id === subjectId);
-    const stamp = {
-      userId: currentUser.id,
-      name: currentUser.name,
-      avatarType: currentUser.avatarType,
-      avatarValue: currentUser.avatarValue,
-      color: currentUser.color,
-      timestamp: now,
-    };
+    const stamp = makeAuthorStamp(currentUser);
 
     if (importMode === 'single') {
       const codeBlocks: CodeBlock[] = files
         .filter((f) => f.kind === 'code')
-        .map((f, idx) => ({
-          id: `cb-${Date.now().toString(36)}-${idx}`,
+        .map((f) => ({
+          id: createUniqueId('cb'),
           filename: f.relativePath,
           language: f.language,
           code: f.content,
@@ -169,7 +162,7 @@ export function FolderUploadModal({
         .join('\n\n');
 
       const item: VaultItem = {
-        id: `item-${Date.now().toString(36)}`,
+        id: createUniqueId('item'),
         type: itemType,
         subjectId,
         semester: subject?.semester ?? 'Semester 3',
@@ -194,8 +187,8 @@ export function FolderUploadModal({
 
       onImportItems([item]);
     } else {
-      const items: VaultItem[] = files.map((f, idx) => ({
-        id: `item-${Date.now().toString(36)}-${idx}`,
+      const items: VaultItem[] = files.map((f) => ({
+        id: createUniqueId('item'),
         type: f.kind === 'code' ? 'code' : itemType,
         subjectId,
         semester: subject?.semester ?? 'Semester 3',
@@ -207,7 +200,7 @@ export function FolderUploadModal({
           f.kind === 'code'
             ? [
                 {
-                  id: `cb-${Date.now().toString(36)}-${idx}`,
+                  id: createUniqueId('cb'),
                   filename: f.relativePath,
                   language: f.language,
                   code: f.content,

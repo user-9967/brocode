@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { FolderPlus, X } from 'lucide-react';
 import type { Subject, UserProfile } from '../types';
 import { AVATAR_COLORS } from '../constants/avatars';
+import { createUniqueId, makeAuthorStamp } from '../services/storage';
 
 interface SubjectModalProps {
   open: boolean;
@@ -35,21 +36,14 @@ export function SubjectModal({
     e.preventDefault();
     if (!name.trim() || !code.trim()) return;
     onCreateSubject({
-      id: `sub-${Date.now().toString(36)}`,
+      id: createUniqueId('sub'),
       name: name.trim(),
       code: code.trim().toUpperCase(),
       semester: semester.trim() || 'Semester 3',
       credits,
       color,
       icon: 'book',
-      createdBy: {
-        userId: currentUser.id,
-        name: currentUser.name,
-        avatarType: currentUser.avatarType,
-        avatarValue: currentUser.avatarValue,
-        color: currentUser.color,
-        timestamp: new Date().toISOString(),
-      },
+      createdBy: makeAuthorStamp(currentUser),
     });
     setName('');
     setCode('');

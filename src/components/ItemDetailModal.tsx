@@ -31,7 +31,7 @@ interface ItemDetailModalProps {
 
 const TYPE_META = {
   syllabus: { label: 'SYLLABUS', Icon: BookOpen, accent: 'text-[#38BDF8] border-[#38BDF8]/40 bg-[#38BDF8]/10' },
-  note: { label: 'NOTE', Icon: FileText, accent: 'text-[#EDEAE0] border-[var(--border-strong)] bg-[var(--bg-elevated)]' },
+  note: { label: 'NOTE', Icon: FileText, accent: 'text-[var(--text-primary)] border-[var(--border-strong)] bg-[var(--bg-elevated)]' },
   code: { label: 'CODE', Icon: Code2, accent: 'text-[#35D07F] border-[#35D07F]/40 bg-[#35D07F]/10' },
   lab: { label: 'LAB_VAULT', Icon: FlaskConical, accent: 'text-[#FF4F00] border-[#FF4F00]/40 bg-[#FF4F00]/10' },
 };
@@ -132,9 +132,9 @@ export function ItemDetailModal({
                 type="button"
                 onClick={() => onAskAI(item)}
                 title="Ask CHOTU about this item"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-white/30 bg-white/10 text-white hover:border-white font-mono text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-strong)] bg-[#161A1E] text-white hover:border-[#FF4F00] font-mono text-xs font-semibold cursor-pointer"
               >
-                <Sparkles size={13} />
+                <Sparkles size={13} className="text-white" />
                 <span>CHOTU</span>
               </button>
               <button

@@ -172,53 +172,40 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* Storage Usage */}
-          <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold">
-                <HardDrive size={14} className="text-[#FF4F00]" />
-                Cloud Storage
+          {/* Storage Usage (hidden in Settings until usage reaches 85%) */}
+          {storageStats.percent >= 85 && (
+            <section className="p-4 border border-[#FF4F00] bg-[#FF4F00]/8 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold">
+                  <HardDrive size={14} className="text-[#FF4F00]" />
+                  Cloud Storage Warning
+                </div>
+                <span className="font-mono text-xs font-bold text-[#FF4F00]">
+                  {storageStats.percent.toFixed(1)}% used
+                </span>
               </div>
-              <span
-                className={`font-mono text-xs font-bold ${
-                  storageStats.percent >= 85
-                    ? 'text-[#FF4F00]'
-                    : storageStats.percent >= 70
-                      ? 'text-amber-400'
-                      : 'text-[#35D07F]'
-                }`}
-              >
-                {storageStats.percent.toFixed(1)}% used
-              </span>
-            </div>
-            <div className="h-2 w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden">
-              <div
-                className="h-full transition-all duration-300"
-                style={{
-                  width: `${Math.max(2, Math.min(100, storageStats.percent))}%`,
-                  backgroundColor:
-                    storageStats.percent >= 85
-                      ? '#FF4F00'
-                      : storageStats.percent >= 70
-                        ? '#f59e0b'
-                        : '#35D07F',
-                }}
-              />
-            </div>
-            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-              <span>
-                {usedMb} MB of {limitGb} GB used
-              </span>
-              <span className="text-[#35D07F]">
-                {vercelCloudActive || cloudStatus === 'connected' ? 'Synced' : 'Local'}
-              </span>
-            </div>
-            {storageStats.percent >= 85 && (
+              <div className="h-2 w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden">
+                <div
+                  className="h-full transition-all duration-300"
+                  style={{
+                    width: `${Math.min(100, storageStats.percent)}%`,
+                    backgroundColor: '#FF4F00',
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                <span>
+                  {usedMb} MB of {limitGb} GB used
+                </span>
+                <span className="text-[#35D07F]">
+                  {vercelCloudActive || cloudStatus === 'connected' ? 'Synced' : 'Local'}
+                </span>
+              </div>
               <p className="text-xs text-[#FF4F00]">
                 Storage is over 85% full. Save a backup below and delete older files to free up space.
               </p>
-            )}
-          </section>
+            </section>
+          )}
 
           {/* Backup & Notes Export */}
           <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-3">

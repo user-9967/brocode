@@ -1,10 +1,24 @@
-import { Terminal } from 'lucide-react';
+import { ShieldCheck, Terminal } from 'lucide-react';
 import { AVATAR_ICONS } from '../constants/avatars';
+import { isFounderEntity } from '../services/storage';
 import type { AuthorStamp, UserProfile } from '../types';
 
 interface AvatarBadgeProps {
   user: Pick<UserProfile | AuthorStamp, 'name' | 'avatarType' | 'avatarValue' | 'color'>;
   size?: 'xs' | 'sm' | 'md' | 'lg';
+}
+
+export function FounderBadge({ compact = false }: { compact?: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 rounded-full border border-[#FF4F00]/45 bg-[#FF4F00]/12 font-mono font-bold uppercase tracking-wider text-[#FF4F00] shrink-0 ${
+        compact ? 'px-1.5 py-0 text-[9px]' : 'px-2 py-0.5 text-[10px]'
+      }`}
+    >
+      <ShieldCheck size={compact ? 9 : 10} />
+      Founder
+    </span>
+  );
 }
 
 export function AvatarIconRender({
@@ -64,14 +78,16 @@ export function AuthorChip({
     month: 'short',
     day: 'numeric',
   });
+  const founder = isFounderEntity(stamp);
   return (
-    <div className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+    <div className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] min-w-0">
       <CleanAvatarBadge user={stamp} size="xs" />
       <span className="truncate max-w-[120px] font-medium text-[var(--text-primary)]">
         {prefix ? `${prefix} ` : ''}
         {stamp.name}
       </span>
-      <span className="text-[var(--text-muted)]">• {dateLabel}</span>
+      {founder && <FounderBadge compact />}
+      <span className="text-[var(--text-muted)] shrink-0">• {dateLabel}</span>
     </div>
   );
 }

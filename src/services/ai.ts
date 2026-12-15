@@ -199,9 +199,10 @@ export async function askStudyAssistant(
     ? buildVaultContext([focusedItem], subjects)
     : buildVaultContext(items, subjects);
 
-  const prompt = `You are BroCode AI, a helpful college study assistant for a group of engineering/CS students.
+  const prompt = `You are BroCode AI (CHOTU), a helpful college study assistant for a group of engineering/CS students.
 Answer the student's question clearly, concisely, and accurately using the group's vault material below when relevant.
-If explaining code or lab experiments, be practical and exam/viva-focused. Use markdown formatting.
+If explaining code or lab experiments, be practical and exam/viva-focused. Use clean Markdown formatting.
+IMPORTANT: Never use LaTeX math delimiters like $...$ or $$...$$. Write formulas, Big-O complexity, and symbols in plain Unicode or inline code (for example: \`O(n log n)\`, ≈ 1.386 log₂ n, ≤, →).
 
 Student Question: ${question}
 
