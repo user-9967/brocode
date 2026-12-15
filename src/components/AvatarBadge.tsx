@@ -1,6 +1,5 @@
 import { ShieldCheck, Terminal } from 'lucide-react';
 import { AVATAR_ICONS } from '../constants/avatars';
-import { isFounderEntity } from '../services/storage';
 import type { AuthorStamp, UserProfile } from '../types';
 
 interface AvatarBadgeProps {
@@ -78,7 +77,6 @@ export function AuthorChip({
     month: 'short',
     day: 'numeric',
   });
-  const founder = isFounderEntity(stamp);
   return (
     <div className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] min-w-0">
       <CleanAvatarBadge user={stamp} size="xs" />
@@ -86,7 +84,6 @@ export function AuthorChip({
         {prefix ? `${prefix} ` : ''}
         {stamp.name}
       </span>
-      {founder && <FounderBadge compact />}
       <span className="text-[var(--text-muted)] shrink-0">• {dateLabel}</span>
     </div>
   );

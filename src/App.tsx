@@ -37,7 +37,6 @@ import {
   fetchVercelCloudVault,
   getDefaultWorkspace,
   getThemePreference,
-  isFounderEntity,
   loadCurrentUser,
   loadFirebaseConfig,
   loadGeminiKey,
@@ -53,7 +52,7 @@ import {
   syncItemToCloud,
   syncSubjectToCloud,
 } from './services/storage';
-import { AuthorChip, CleanAvatarBadge, FounderBadge } from './components/AvatarBadge';
+import { AuthorChip, CleanAvatarBadge } from './components/AvatarBadge';
 import { OnboardingModal } from './components/OnboardingModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { ItemEditorModal } from './components/ItemEditorModal';
@@ -571,7 +570,6 @@ export function App() {
                 >
                   <CleanAvatarBadge user={currentUser} size="xs" />
                   <span className="font-mono text-xs">{currentUser.name}</span>
-                  {isFounderEntity(currentUser) && <FounderBadge compact />}
                 </button>
               )}
 

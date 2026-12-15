@@ -14,9 +14,9 @@ import type {
   LiveBlackboardState,
   UserProfile,
 } from '../types';
-import { CleanAvatarBadge, FounderBadge } from './AvatarBadge';
+import { CleanAvatarBadge } from './AvatarBadge';
 import { ConfirmDialog } from './ConfirmDialog';
-import { createUniqueId, isFounderEntity, makeAuthorStamp } from '../services/storage';
+import { createUniqueId, makeAuthorStamp } from '../services/storage';
 
 interface LiveBlackboardProps {
   board: LiveBlackboardState;
@@ -162,10 +162,9 @@ export function LiveBlackboard({
         <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
           <div className="flex items-center gap-3">
             {board.lastEditedBy ? (
-              <span className="flex items-center gap-1.5 flex-wrap">
+              <span className="flex items-center gap-1.5">
                 <CleanAvatarBadge user={board.lastEditedBy} size="xs" />
                 <span>LAST_EDIT: {board.lastEditedBy.name}</span>
-                {isFounderEntity(board.lastEditedBy) && <FounderBadge compact />}
               </span>
             ) : (
               <span>READY</span>
@@ -223,10 +222,9 @@ export function LiveBlackboard({
                   {snap.content}
                 </p>
                 <div className="flex items-center justify-between text-[10px] font-mono text-[var(--text-muted)] pt-1 border-t border-[var(--border-subtle)]">
-                  <span className="flex items-center gap-1.5 flex-wrap">
+                  <span className="flex items-center gap-1.5">
                     <CleanAvatarBadge user={snap.savedBy} size="xs" />
                     <span>{snap.savedBy.name}</span>
-                    {isFounderEntity(snap.savedBy) && <FounderBadge compact />}
                   </span>
                   <span className="flex items-center gap-1">
                     <Clock size={10} />
