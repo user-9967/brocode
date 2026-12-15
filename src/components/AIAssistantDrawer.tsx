@@ -188,7 +188,7 @@ export function AIAssistantDrawer({
               {loading && (
                 <div className="pl-3.5 border-l-2 border-[#FF4F00] flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#FF4F00] animate-ping" />
-                  Thinking...
+                  Ruk sochne de...
                 </div>
               )}
             </div>

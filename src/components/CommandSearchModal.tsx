@@ -123,7 +123,7 @@ export function CommandSearchModal({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 font-mono text-xs font-semibold bg-[#FF4F00] text-white hover:bg-[#e04600] disabled:opacity-50 cursor-pointer shrink-0"
           >
             <Sparkles size={13} />
-            {aiSearching ? 'THINKING...' : 'AI_SEARCH'}
+            {aiSearching ? 'RUK SOCHNE DE...' : 'AI_SEARCH'}
           </button>
           <button
             type="button"
