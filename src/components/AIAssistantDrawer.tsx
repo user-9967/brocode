@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import Markdown from 'react-markdown';
-import { Bot, RotateCcw, Send, Sparkles, X } from 'lucide-react';
+import { ArrowUp, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { Subject, VaultItem } from '../types';
 import { askStudyAssistant } from '../services/ai';
 
@@ -24,13 +24,13 @@ interface AIAssistantDrawerProps {
 const INITIAL_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
-  text: 'Hi! I am **CHOTU**. Ask me to explain a lab code, summarize a syllabus unit, or quiz you for viva exams using your group’s saved notes.',
+  text: 'Hey! I’m **CHOTU**. Ask me to explain lab code, summarize any syllabus unit, or quiz you for viva using your group’s saved notes.',
 };
 
 const QUICK_PROMPTS = [
-  'Summarize all pinned exam topics',
-  'Generate 5 viva questions from our Lab Vault',
-  'Explain the time complexity of our sorting lab',
+  'Summarize pinned exam topics',
+  '5 viva questions from Lab Vault',
+  'Explain our sorting lab code',
 ];
 
 export function AIAssistantDrawer({
@@ -85,7 +85,7 @@ export function AIAssistantDrawer({
         { id: `a-${Date.now()}`, role: 'assistant', text: reply },
       ]);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'AI request failed.';
+      const msg = err instanceof Error ? err.message : 'Request failed.';
       setMessages((prev) => [
         ...prev,
         { id: `e-${Date.now()}`, role: 'assistant', text: `Error: ${msg}` },
@@ -104,27 +104,28 @@ export function AIAssistantDrawer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs"
+            className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm"
           />
           <motion.aside
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            aria-label="AI Study Assistant"
-            className="fixed right-0 top-0 bottom-0 z-50 w-[min(100vw,440px)] telemetry-panel border-l border-[var(--border-strong)] flex flex-col shadow-2xl"
+            aria-label="CHOTU Study Assistant"
+            className="fixed right-0 top-0 bottom-0 z-50 w-[min(100vw,440px)] bg-[var(--bg-surface)] border-l border-[var(--border-strong)] flex flex-col shadow-2xl"
           >
-            <div className="px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 border border-white/30 bg-white/10 text-white flex items-center justify-center">
+            {/* Clean Conversational Header */}
+            <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-white text-[#161A1E] flex items-center justify-center shadow-sm">
                   <Sparkles size={16} />
                 </div>
                 <div>
-                  <h2 className="font-mono font-bold text-xs uppercase tracking-wider text-white">
+                  <h2 className="font-display font-bold text-base tracking-tight text-white leading-none">
                     CHOTU
                   </h2>
-                  <p className="font-mono text-[10px] text-[var(--text-secondary)]">
-                    {geminiKey ? 'GEMINI 3.5 FLASH-LITE (CUSTOM KEY)' : 'GEMINI 3.5 FLASH-LITE'}
+                  <p className="text-xs text-[var(--text-secondary)] mt-1">
+                    Study Assistant
                   </p>
                 </div>
               </div>
@@ -132,17 +133,17 @@ export function AIAssistantDrawer({
                 <button
                   type="button"
                   onClick={() => setMessages([INITIAL_MESSAGE])}
-                  title="Clear chat"
-                  aria-label="Clear chat"
-                  className="p-1.5 text-[var(--text-secondary)] hover:text-[#FF4F00] cursor-pointer"
+                  title="New chat"
+                  aria-label="New chat"
+                  className="p-2 rounded-full hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-white transition-colors cursor-pointer"
                 >
                   <RotateCcw size={15} />
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label="Close AI assistant"
-                  className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  aria-label="Close CHOTU"
+                  className="p-2 rounded-full hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-white transition-colors cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -150,87 +151,88 @@ export function AIAssistantDrawer({
             </div>
 
             {focusedItem && (
-              <div className="px-4 py-2 bg-[#FF4F00]/10 border-b border-[#FF4F00]/30 flex items-center justify-between gap-2 font-mono text-[11px]">
-                <span className="truncate">
-                  CONTEXT: <strong>{focusedItem.title}</strong>
+              <div className="px-5 py-2 bg-[#FF4F00]/10 border-b border-[#FF4F00]/25 flex items-center justify-between gap-2 text-xs">
+                <span className="truncate text-[var(--text-primary)]">
+                  Focused on <strong>{focusedItem.title}</strong>
                 </span>
                 <button
                   type="button"
                   onClick={onClearFocus}
-                  className="text-[#FF4F00] hover:underline shrink-0 cursor-pointer"
+                  className="text-[#FF4F00] font-medium hover:underline shrink-0 cursor-pointer"
                 >
-                  ALL_NOTES
+                  All notes
                 </button>
               </div>
             )}
 
-            <div ref={listRef} className="flex-1 overflow-y-auto p-4 space-y-3">
-              {messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div
-                    className={`max-w-[90%] px-3.5 py-2.5 text-sm leading-relaxed ${
-                      m.role === 'user'
-                        ? 'bg-[#FF4F00] text-white'
-                        : 'bg-[var(--bg-canvas)] border border-[var(--border-subtle)]'
-                    }`}
-                  >
-                    {m.role === 'assistant' && (
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-white mb-1">
-                        <Bot size={11} /> CHOTU
-                      </div>
-                    )}
-                    <div className="space-y-1.5 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_code]:font-mono [&_code]:text-xs [&_code]:px-1 [&_code]:bg-[var(--bg-elevated)] [&_pre]:p-2 [&_pre]:bg-[#0d1117] [&_pre]:overflow-x-auto [&_pre]:text-xs">
+            {/* Editorial Chat Stream (no generic square boxes) */}
+            <div ref={listRef} className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+              {messages.map((m) =>
+                m.role === 'user' ? (
+                  <div key={m.id} className="flex justify-end">
+                    <div className="max-w-[84%] px-4 py-2.5 rounded-2xl rounded-br-xs bg-[#FF4F00] text-white text-sm leading-relaxed shadow-sm">
+                      {m.text}
+                    </div>
+                  </div>
+                ) : (
+                  <div key={m.id} className="pl-3.5 border-l-2 border-white/25 space-y-1">
+                    <div className="text-[11px] font-semibold tracking-wide text-white/90">
+                      CHOTU
+                    </div>
+                    <div className="text-sm leading-relaxed text-[var(--text-primary)] space-y-2 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_code]:font-mono [&_code]:text-xs [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:bg-[var(--bg-elevated)] [&_pre]:p-3 [&_pre]:rounded-xl [&_pre]:bg-[#0d1117] [&_pre]:overflow-x-auto [&_pre]:text-xs">
                       <Markdown>{m.text}</Markdown>
                     </div>
                   </div>
-                </div>
-              ))}
+                )
+              )}
               {loading && (
-                <div className="font-mono text-xs text-[#35D07F] animate-pulse px-2">
-                  ANALYZING_VAULT...
+                <div className="pl-3.5 border-l-2 border-[#FF4F00] flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF4F00] animate-ping" />
+                  Thinking...
                 </div>
               )}
             </div>
 
-            {/* Quick Prompts */}
-            <div className="px-4 py-2 flex flex-wrap gap-1.5 border-t border-[var(--border-subtle)]">
+            {/* Smooth Pill Prompts */}
+            <div className="px-5 py-2.5 flex flex-wrap gap-1.5">
               {QUICK_PROMPTS.map((qp) => (
                 <button
                   key={qp}
                   type="button"
                   onClick={() => sendQuestion(qp)}
-                  className="font-mono text-[10px] px-2.5 py-1 bg-[var(--bg-canvas)] hover:border-[#FF4F00] border border-[var(--border-subtle)] text-[var(--text-secondary)] transition-colors cursor-pointer"
+                  className="text-xs px-3 py-1.5 rounded-full bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-white/40 text-[var(--text-secondary)] hover:text-white transition-all cursor-pointer"
                 >
                   {qp}
                 </button>
               ))}
             </div>
 
+            {/* Floating Pill Composer */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 sendQuestion(input);
               }}
-              className="p-3 border-t border-[var(--border-subtle)] flex items-center gap-2"
+              className="p-4 pt-2"
             >
-              <input
-                type="text"
-                autoFocus
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about a topic, code, or lab..."
-                className="flex-1 px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-[#FF4F00]"
-              />
-              <button
-                type="submit"
-                disabled={!input.trim() || loading}
-                className="p-2.5 bg-[#FF4F00] text-white hover:bg-[#e04600] disabled:opacity-50 cursor-pointer"
-              >
-                <Send size={15} />
-              </button>
+              <div className="flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-strong)] focus-within:border-white transition-colors">
+                <input
+                  type="text"
+                  autoFocus
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="Ask CHOTU anything..."
+                  className="flex-1 bg-transparent text-sm focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!input.trim() || loading}
+                  aria-label="Send message"
+                  className="w-8 h-8 rounded-full bg-white text-[#161A1E] hover:bg-[#EDEAE0] disabled:opacity-35 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                >
+                  <ArrowUp size={16} strokeWidth={2.5} />
+                </button>
+              </div>
             </form>
           </motion.aside>
         </>
