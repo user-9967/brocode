@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  Cloud,
+  ChevronDown,
   Download,
   FileText,
   HardDrive,
-  KeyRound,
   Monitor,
   Moon,
   Sun,
@@ -86,7 +85,7 @@ export function SettingsModal({
       }
       onConnectCloud(parsed, groupDraft.trim() || 'brocode-cb108');
     } catch {
-      setParseError('Invalid JSON. Paste the firebaseConfig JSON object.');
+      setParseError('Please paste a valid JSON config.');
     }
   };
 
@@ -102,11 +101,14 @@ export function SettingsModal({
           onClose();
         }
       } catch {
-        setParseError('Invalid backup JSON file.');
+        setParseError('Could not read backup file.');
       }
     };
     reader.readAsText(file);
   };
+
+  const usedMb = (storageStats.usedBytes / (1024 * 1024)).toFixed(2);
+  const limitGb = (storageStats.limitBytes / (1024 * 1024 * 1024)).toFixed(0);
 
   return (
     <dialog
@@ -123,15 +125,12 @@ export function SettingsModal({
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="w-[min(94vw,620px)] max-h-[88dvh] flex flex-col telemetry-panel telemetry-reticle shadow-2xl overflow-hidden"
+        className="w-[min(94vw,520px)] max-h-[88dvh] flex flex-col telemetry-panel telemetry-reticle shadow-2xl overflow-hidden"
       >
         <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 bg-[#FF4F00]" />
-            <h1 id="settings-title" className="font-mono text-xs sm:text-sm font-bold uppercase tracking-wider">
-              SYSTEM_SETTINGS // CONFIG & CLOUD
-            </h1>
-          </div>
+          <h1 id="settings-title" className="font-display text-base font-bold">
+            Settings
+          </h1>
           <button
             type="button"
             onClick={onClose}
@@ -143,24 +142,24 @@ export function SettingsModal({
         </div>
 
         <div className="p-5 overflow-y-auto space-y-5">
-          {/* Theme 3-state control */}
-          <section>
-            <h2 className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">
-              01 // DISPLAY_SCHEME
+          {/* Appearance */}
+          <section className="space-y-2">
+            <h2 className="text-xs font-semibold text-[var(--text-secondary)]">
+              Appearance
             </h2>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: 'system', label: 'SYSTEM', Icon: Monitor },
-                  { id: 'light', label: 'LIGHT', Icon: Sun },
-                  { id: 'dark', label: 'DARK', Icon: Moon },
+                  { id: 'system', label: 'Auto', Icon: Monitor },
+                  { id: 'light', label: 'Light', Icon: Sun },
+                  { id: 'dark', label: 'Dark', Icon: Moon },
                 ] as const
               ).map(({ id, label, Icon }) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => onChangeTheme(id)}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 font-mono text-xs font-semibold border transition-colors cursor-pointer ${
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold border transition-colors cursor-pointer ${
                     theme === id
                       ? 'bg-[#FF4F00] text-white border-[#FF4F00]'
                       : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -173,122 +172,15 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* Gemini AI Key */}
-          <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase">
-                <KeyRound size={14} className="text-[#FF4F00]" />
-                02 // GEMINI_AI_KEY
-              </div>
-              {geminiKey && (
-                <span className="font-mono text-[10px] text-[#35D07F]">
-                  ● CONFIGURED
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Stored in your browser for semantic topic search, auto-tagging, and AI viva prep.
-            </p>
-            <div className="flex gap-2">
-              <input
-                type="password"
-                value={keyDraft}
-                onChange={(e) => {
-                  setKeyDraft(e.target.value);
-                  setKeySaved(false);
-                }}
-                placeholder="AIza..."
-                className="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-xs font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  onSaveGeminiKey(keyDraft);
-                  setKeySaved(true);
-                }}
-                className="px-4 py-2 font-mono text-xs font-bold bg-[#FF4F00] hover:bg-[#e04600] text-white cursor-pointer"
-              >
-                {keySaved ? 'SAVED' : 'SAVE_KEY'}
-              </button>
-            </div>
-          </section>
-
-          {/* Firebase Permanent Cloud Sync */}
-          <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase">
-                <Cloud size={14} className="text-[#35D07F]" />
-                03 // GLOBAL_CLOUD_DB ({vercelCloudActive ? 'VERCEL BLOB' : 'FIREBASE'})
-              </div>
-              <span
-                className={`font-mono text-[10px] font-bold px-2 py-0.5 border ${
-                  cloudStatus === 'connected'
-                    ? 'border-[#35D07F]/40 text-[#35D07F] bg-[#35D07F]/10'
-                    : cloudStatus === 'error'
-                      ? 'border-[#FF4F00]/40 text-[#FF4F00] bg-[#FF4F00]/10'
-                      : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
-                }`}
-              >
-                {cloudStatus === 'connected'
-                  ? '● CONNECTED'
-                  : cloudStatus === 'error'
-                    ? '● ERROR'
-                    : '○ NOT_LINKED'}
-              </span>
-            </div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {vercelCloudActive
-                ? 'Private Vercel Blob Cloud Storage is active. All notes, syllabus, code, labs, and Live Blackboard entries are stored globally for your crew.'
-                : 'Optional: Connect a Firebase Firestore project if you want secondary real-time sync.'}
-            </p>
-            <input
-              type="text"
-              value={groupDraft}
-              onChange={(e) => setGroupDraft(e.target.value)}
-              placeholder="Group Room ID (e.g. brocode-cb108)"
-              className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#35D07F] focus:outline-none text-xs font-mono"
-            />
-            <textarea
-              rows={4}
-              value={fbJson}
-              onChange={(e) => setFbJson(e.target.value)}
-              placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", "storageBucket": "...", "messagingSenderId": "...", "appId": "..."}'
-              className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#35D07F] focus:outline-none text-xs font-mono"
-            />
-            {(parseError || cloudError) && (
-              <p className="font-mono text-xs text-[#FF4F00]">
-                {parseError || cloudError}
-              </p>
-            )}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleConnect}
-                className="px-4 py-2 font-mono text-xs font-bold bg-[#35D07F] hover:bg-[#2bb86d] text-[#161A1E] cursor-pointer"
-              >
-                CONNECT_CLOUD_DB
-              </button>
-              {cloudStatus === 'connected' && (
-                <button
-                  type="button"
-                  onClick={onDisconnectCloud}
-                  className="px-3 py-2 font-mono text-xs border border-[var(--border-subtle)] hover:border-[#FF4F00] text-[var(--text-secondary)] cursor-pointer"
-                >
-                  DISCONNECT
-                </button>
-              )}
-            </div>
-          </section>
-
-          {/* Cloud Storage Capacity Bar (hidden inside Settings) */}
+          {/* Storage Usage */}
           <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase">
+              <div className="flex items-center gap-2 text-xs font-semibold">
                 <HardDrive size={14} className="text-[#FF4F00]" />
-                04 // STORAGE_CAPACITY
+                Cloud Storage
               </div>
               <span
-                className={`font-mono text-[11px] font-bold ${
+                className={`font-mono text-xs font-bold ${
                   storageStats.percent >= 85
                     ? 'text-[#FF4F00]'
                     : storageStats.percent >= 70
@@ -296,14 +188,14 @@ export function SettingsModal({
                       : 'text-[#35D07F]'
                 }`}
               >
-                {storageStats.percent.toFixed(2)}% USED
+                {storageStats.percent.toFixed(1)}% used
               </span>
             </div>
-            <div className="h-2.5 w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden">
+            <div className="h-2 w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden">
               <div
                 className="h-full transition-all duration-300"
                 style={{
-                  width: `${Math.max(1, Math.min(100, storageStats.percent))}%`,
+                  width: `${Math.max(2, Math.min(100, storageStats.percent))}%`,
                   backgroundColor:
                     storageStats.percent >= 85
                       ? '#FF4F00'
@@ -313,45 +205,46 @@ export function SettingsModal({
                 }}
               />
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--text-secondary)]">
+            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
               <span>
-                {(storageStats.usedBytes / (1024 * 1024)).toFixed(2)} MB /{' '}
-                {(storageStats.limitBytes / (1024 * 1024 * 1024)).toFixed(2)} GB (FREE TIER)
+                {usedMb} MB of {limitGb} GB used
               </span>
-              <span>MAX UPLOAD: 2.5 MB / BATCH</span>
+              <span className="text-[#35D07F]">
+                {vercelCloudActive || cloudStatus === 'connected' ? 'Synced' : 'Local'}
+              </span>
             </div>
             {storageStats.percent >= 85 && (
-              <p className="font-mono text-[11px] text-[#FF4F00]">
-                ALERT: Over 85% full — export a backup and remove older files to free space.
+              <p className="text-xs text-[#FF4F00]">
+                Storage is over 85% full. Save a backup below and delete older files to free up space.
               </p>
             )}
           </section>
 
-          {/* Permanent Export / Backup */}
-          <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-2.5">
-            <div className="font-mono text-xs font-bold uppercase">
-              05 // BACKUP_ARCHIVE
+          {/* Backup & Notes Export */}
+          <section className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-3">
+            <div>
+              <h2 className="text-xs font-semibold">Backup &amp; Downloads</h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Download your group&apos;s notes anytime or restore from a saved file.
+              </p>
             </div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Export or restore your entire vault as portable JSON or Markdown.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => exportWorkspaceJSON(workspace)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 font-mono text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[#FF4F00] cursor-pointer"
-              >
-                <Download size={13} /> EXPORT_JSON
-              </button>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => exportWorkspaceMarkdown(workspace)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 font-mono text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[#FF4F00] cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[#FF4F00] cursor-pointer"
               >
-                <FileText size={13} /> EXPORT_MD
+                <FileText size={13} /> Notes (.md)
               </button>
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 font-mono text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[#35D07F] cursor-pointer">
-                <Upload size={13} /> RESTORE_JSON
+              <button
+                type="button"
+                onClick={() => exportWorkspaceJSON(workspace)}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[#FF4F00] cursor-pointer"
+              >
+                <Download size={13} /> Full Backup
+              </button>
+              <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[#35D07F] cursor-pointer">
+                <Upload size={13} /> Restore
                 <input
                   type="file"
                   accept="application/json"
@@ -361,6 +254,89 @@ export function SettingsModal({
               </label>
             </div>
           </section>
+
+          {/* Collapsed Advanced Options (hidden by default for simplicity) */}
+          <details className="border border-[var(--border-subtle)] bg-[var(--bg-canvas)] group">
+            <summary className="px-4 py-3 flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer list-none">
+              <span>Advanced Options (Custom AI Key &amp; Database)</span>
+              <ChevronDown
+                size={14}
+                className="transition-transform group-open:rotate-180"
+              />
+            </summary>
+            <div className="px-4 pb-4 pt-2 border-t border-[var(--border-subtle)] space-y-4">
+              <div className="space-y-2">
+                <label className="block text-xs text-[var(--text-secondary)]">
+                  Personal CHOTU AI Key (optional override)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={keyDraft}
+                    onChange={(e) => {
+                      setKeyDraft(e.target.value);
+                      setKeySaved(false);
+                    }}
+                    placeholder="Using built-in group AI key"
+                    className="flex-1 px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSaveGeminiKey(keyDraft);
+                      setKeySaved(true);
+                    }}
+                    className="px-3.5 py-2 text-xs font-semibold bg-[#FF4F00] hover:bg-[#e04600] text-white cursor-pointer"
+                  >
+                    {keySaved ? 'Saved' : 'Save'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs text-[var(--text-secondary)]">
+                  Custom Firebase Sync (optional)
+                </label>
+                <input
+                  type="text"
+                  value={groupDraft}
+                  onChange={(e) => setGroupDraft(e.target.value)}
+                  placeholder="Room ID"
+                  className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono"
+                />
+                <textarea
+                  rows={3}
+                  value={fbJson}
+                  onChange={(e) => setFbJson(e.target.value)}
+                  placeholder="Paste Firebase config JSON (optional)"
+                  className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono"
+                />
+                {(parseError || cloudError) && (
+                  <p className="text-xs text-[#FF4F00]">
+                    {parseError || cloudError}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleConnect}
+                    className="px-3.5 py-1.5 text-xs font-semibold bg-[#35D07F] text-[#161A1E] cursor-pointer"
+                  >
+                    Connect
+                  </button>
+                  {cloudStatus === 'connected' && !vercelCloudActive && (
+                    <button
+                      type="button"
+                      onClick={onDisconnectCloud}
+                      className="px-3 py-1.5 text-xs border border-[var(--border-subtle)] text-[var(--text-secondary)] cursor-pointer"
+                    >
+                      Disconnect
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
       </motion.div>
     </dialog>
