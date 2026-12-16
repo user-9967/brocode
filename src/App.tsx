@@ -377,6 +377,40 @@ export function App() {
     setOnboardingOpen(false);
   };
 
+  const handleEnsureSubject = (draft: {
+    name: string;
+    code: string;
+    semester: string;
+    credits: number;
+  }): Subject => {
+    const norm = draft.name.trim().toLowerCase();
+    const existing = workspace.subjects.find(
+      (s) => s.name.trim().toLowerCase() === norm
+    );
+    if (existing) return existing;
+
+    const palette = ['#FF4F00', '#38BDF8', '#35D07F', '#A855F7', '#F59E0B'];
+    const created: Subject = {
+      id: createUniqueId('sub'),
+      name: draft.name.trim(),
+      code: draft.code.trim().toUpperCase(),
+      semester: draft.semester.trim() || 'Semester 3',
+      credits: draft.credits || 4,
+      color: palette[workspace.subjects.length % palette.length],
+      icon: 'book',
+      createdBy: makeAuthorStamp(currentUser!),
+    };
+    updateWorkspace((prev) => ({
+      ...prev,
+      subjects: [...prev.subjects, created],
+    }));
+    pushCloudMutation('upsertSubject', created);
+    if (fbState.config && cloudStatus === 'connected') {
+      syncSubjectToCloud(fbState.config, fbState.groupId, created).catch(() => {});
+    }
+    return created;
+  };
+
   const handleSaveItem = (item: VaultItem) => {
     updateWorkspace((prev) => {
       const exists = prev.items.some((i) => i.id === item.id);
@@ -1036,6 +1070,7 @@ export function App() {
               setEditorOpen(false);
               setEditingItem(null);
             }}
+            onEnsureSubject={handleEnsureSubject}
             onSave={handleSaveItem}
           />
           <SubjectModal
@@ -1096,6 +1131,7 @@ export function App() {
             subjects={workspace.subjects}
             currentUser={currentUser}
             onClose={() => setFolderUploadOpen(false)}
+            onEnsureSubject={handleEnsureSubject}
             onImportItems={(newItems) => {
               updateWorkspace((prev) => ({
                 ...prev,

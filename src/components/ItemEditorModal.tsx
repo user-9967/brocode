@@ -12,12 +12,17 @@ import type {
 } from '../types';
 import { aiAutoTagAndSummarize } from '../services/ai';
 import {
+  rememberSubjectName,
+  suggestSubjectCode,
+} from '../constants/subjectSuggestions';
+import {
   createUniqueId,
   formatBytes,
   makeAuthorStamp,
   uploadVaultAttachment,
 } from '../services/storage';
 import { ConfirmDialog } from './ConfirmDialog';
+import { SubjectNameInput } from './SubjectNameInput';
 
 interface ItemEditorModalProps {
   open: boolean;
@@ -28,6 +33,12 @@ interface ItemEditorModalProps {
   currentUser: UserProfile;
   geminiKey: string;
   onClose: () => void;
+  onEnsureSubject: (draft: {
+    name: string;
+    code: string;
+    semester: string;
+    credits: number;
+  }) => Subject;
   onSave: (item: VaultItem) => void;
 }
 
@@ -42,13 +53,21 @@ export function ItemEditorModal({
   currentUser,
   geminiKey,
   onClose,
+  onEnsureSubject,
   onSave,
 }: ItemEditorModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
+  const initialSub =
+    subjects.find((s) => s.id === editingItem?.subjectId) ?? subjects[0];
   const [type, setType] = useState<ItemType>(editingItem?.type ?? defaultType);
-  const [subjectId, setSubjectId] = useState<string>(
-    editingItem?.subjectId ?? subjects[0]?.id ?? ''
+  const [subjectName, setSubjectName] = useState<string>(initialSub?.name ?? '');
+  const [subjectCodeDraft, setSubjectCodeDraft] = useState<string>(initialSub?.code ?? '');
+  const [subjectSemDraft, setSubjectSemDraft] = useState<string>(
+    initialSub?.semester ?? 'Semester 3'
+  );
+  const [subjectCreditsDraft, setSubjectCreditsDraft] = useState<number>(
+    initialSub?.credits ?? 4
   );
   const [unit, setUnit] = useState(editingItem?.unit ?? 'Unit 1');
   const [title, setTitle] = useState(editingItem?.title ?? '');
@@ -162,11 +181,24 @@ export function ItemEditorModal({
     }
   };
 
+  const matchedSubject = subjects.find(
+    (s) => s.name.trim().toLowerCase() === subjectName.trim().toLowerCase()
+  );
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
-    const subject = subjects.find((s) => s.id === subjectId);
+    const cleanSubName = subjectName.trim() || subjects[0]?.name || 'General';
+    const subject =
+      matchedSubject ??
+      onEnsureSubject({
+        name: cleanSubName,
+        code: subjectCodeDraft.trim().toUpperCase() || suggestSubjectCode(cleanSubName),
+        semester: subjectSemDraft || 'Semester 3',
+        credits: subjectCreditsDraft || 4,
+      });
+    rememberSubjectName(subject);
     const stamp = makeAuthorStamp(currentUser);
 
     const cleanedTags = tagsInput
@@ -183,8 +215,8 @@ export function ItemEditorModal({
     const nextItem: VaultItem = {
       id: editingItem?.id ?? createUniqueId('item'),
       type,
-      subjectId,
-      semester: subject?.semester ?? 'Semester 3',
+      subjectId: subject.id,
+      semester: subject.semester ?? 'Semester 3',
       unit: unit.trim() || 'General',
       title: title.trim(),
       summary: summary.trim(),
@@ -272,22 +304,31 @@ export function ItemEditorModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">
-                SUBJECT
+                SUBJECT (TYPE TO CUSTOMIZE)
               </label>
-              <select
-                value={subjectId}
-                onChange={(e) => {
+              <SubjectNameInput
+                compact
+                value={subjectName}
+                vaultSubjects={subjects}
+                placeholder="Pick or type custom subject..."
+                onChange={(nextVal) => {
                   setIsDirty(true);
-                  setSubjectId(e.target.value);
+                  setSubjectName(nextVal);
+                  setSubjectCodeDraft('');
                 }}
-                className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-xs font-mono"
-              >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
-                  </option>
-                ))}
-              </select>
+                onSelectSuggestion={(s) => {
+                  setIsDirty(true);
+                  setSubjectName(s.name);
+                  setSubjectCodeDraft(s.code);
+                  setSubjectSemDraft(s.semester);
+                  setSubjectCreditsDraft(s.credits);
+                }}
+              />
+              {!matchedSubject && subjectName.trim().length >= 2 && (
+                <p className="font-mono text-[10px] text-[#FF4F00] mt-1">
+                  + New custom subject ({subjectCodeDraft || suggestSubjectCode(subjectName)}) will be created
+                </p>
+              )}
             </div>
             <div>
               <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">

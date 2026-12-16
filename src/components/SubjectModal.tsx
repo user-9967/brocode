@@ -3,7 +3,12 @@ import { motion } from 'motion/react';
 import { Edit3, FolderPlus, Plus, Trash2, X } from 'lucide-react';
 import type { Subject, UserProfile } from '../types';
 import { AVATAR_COLORS } from '../constants/avatars';
+import {
+  rememberSubjectName,
+  suggestSubjectCode,
+} from '../constants/subjectSuggestions';
 import { createUniqueId, makeAuthorStamp } from '../services/storage';
+import { SubjectNameInput } from './SubjectNameInput';
 
 interface SubjectModalProps {
   open: boolean;
@@ -68,11 +73,19 @@ export function SubjectModal({
     e.preventDefault();
     if (!name.trim() || !code.trim()) return;
     const existing = editingId ? subjects.find((s) => s.id === editingId) : null;
+    const finalCode = code.trim().toUpperCase() || suggestSubjectCode(name);
+    rememberSubjectName({
+      name: name.trim(),
+      code: finalCode,
+      semester: semester.trim() || 'Semester 3',
+      credits,
+      color,
+    });
     onSaveSubject(
       {
         id: existing?.id ?? createUniqueId('sub'),
         name: name.trim(),
-        code: code.trim().toUpperCase(),
+        code: finalCode,
         semester: semester.trim() || 'Semester 3',
         credits,
         color,
@@ -235,14 +248,32 @@ export function SubjectModal({
               <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">
                 SUBJECT NAME *
               </label>
-              <input
-                type="text"
+              <SubjectNameInput
+                value={name}
+                vaultSubjects={subjects}
                 required
                 autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Computer Networks"
-                className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm"
+                placeholder="Type subject name for live suggestions (e.g., Computer Networks)..."
+                onChange={(nextName) => {
+                  setName(nextName);
+                  if (!editingId && !code.trim() && nextName.trim().length >= 3) {
+                    // Keep code placeholder reactive without overwriting manual code
+                  }
+                }}
+                onSelectSuggestion={(s) => {
+                  if (!editingId && s.existingSubjectId) {
+                    const found = subjects.find((sub) => sub.id === s.existingSubjectId);
+                    if (found) {
+                      startEdit(found);
+                      return;
+                    }
+                  }
+                  setName(s.name);
+                  setCode(s.code);
+                  setSemester(s.semester);
+                  setCredits(s.credits);
+                  if (s.color) setColor(s.color);
+                }}
               />
             </div>
 
@@ -256,7 +287,7 @@ export function SubjectModal({
                   required
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
-                  placeholder="e.g., CS304"
+                  placeholder={name.trim() ? suggestSubjectCode(name) : 'e.g., CS304'}
                   className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-[#FF4F00] focus:outline-none text-sm font-mono uppercase"
                 />
               </div>

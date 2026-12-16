@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { FolderUp, FileCode2, FileText, X, Check } from 'lucide-react';
 import { createUniqueId, makeAuthorStamp, uploadVaultAttachment } from '../services/storage';
+import {
+  rememberSubjectName,
+  suggestSubjectCode,
+} from '../constants/subjectSuggestions';
+import { SubjectNameInput } from './SubjectNameInput';
 import type {
   CodeBlock,
   ItemType,
@@ -27,6 +32,12 @@ interface FolderUploadModalProps {
   subjects: Subject[];
   currentUser: UserProfile;
   onClose: () => void;
+  onEnsureSubject: (draft: {
+    name: string;
+    code: string;
+    semester: string;
+    credits: number;
+  }) => Subject;
   onImportItems: (items: VaultItem[]) => void;
 }
 
@@ -62,12 +73,20 @@ export function FolderUploadModal({
   subjects,
   currentUser,
   onClose,
+  onEnsureSubject,
   onImportItems,
 }: FolderUploadModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [folderName, setFolderName] = useState('');
   const [files, setFiles] = useState<ParsedFolderFile[]>([]);
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? '');
+  const [subjectName, setSubjectName] = useState(subjects[0]?.name ?? '');
+  const [subjectCodeDraft, setSubjectCodeDraft] = useState(subjects[0]?.code ?? '');
+  const [subjectSemDraft, setSubjectSemDraft] = useState(
+    subjects[0]?.semester ?? 'Semester 3'
+  );
+  const [subjectCreditsDraft, setSubjectCreditsDraft] = useState(
+    subjects[0]?.credits ?? 4
+  );
   const [itemType, setItemType] = useState<ItemType>('code');
   const [unit, setUnit] = useState('Folder Upload');
   const [importMode, setImportMode] = useState<'single' | 'per-file'>('single');
@@ -78,12 +97,11 @@ export function FolderUploadModal({
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
-      setSubjectId(subjects[0]?.id ?? '');
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();
     }
-  }, [open, subjects]);
+  }, [open]);
 
   const handleFolderSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = Array.from(e.target.files ?? []);
@@ -150,7 +168,20 @@ export function FolderUploadModal({
   const handleConfirmImport = async () => {
     if (files.length === 0 || importing) return;
     setImporting(true);
-    const subject = subjects.find((s) => s.id === subjectId);
+    const cleanSubName = subjectName.trim() || subjects[0]?.name || 'General';
+    const matchedSub = subjects.find(
+      (s) => s.name.trim().toLowerCase() === cleanSubName.toLowerCase()
+    );
+    const subject =
+      matchedSub ??
+      onEnsureSubject({
+        name: cleanSubName,
+        code: subjectCodeDraft.trim().toUpperCase() || suggestSubjectCode(cleanSubName),
+        semester: subjectSemDraft || 'Semester 3',
+        credits: subjectCreditsDraft || 4,
+      });
+    rememberSubjectName(subject);
+    const subjectId = subject.id;
     const stamp = makeAuthorStamp(currentUser);
 
     const attachmentMap = new Map<string, VaultAttachment>();
@@ -315,17 +346,22 @@ export function FolderUploadModal({
                   <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">
                     SUBJECT
                   </label>
-                  <select
-                    value={subjectId}
-                    onChange={(e) => setSubjectId(e.target.value)}
-                    className="w-full px-2.5 py-2 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono"
-                  >
-                    {subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.code} — {s.name}
-                      </option>
-                    ))}
-                  </select>
+                  <SubjectNameInput
+                    compact
+                    value={subjectName}
+                    vaultSubjects={subjects}
+                    placeholder="Pick or type subject..."
+                    onChange={(nextVal) => {
+                      setSubjectName(nextVal);
+                      setSubjectCodeDraft('');
+                    }}
+                    onSelectSuggestion={(s) => {
+                      setSubjectName(s.name);
+                      setSubjectCodeDraft(s.code);
+                      setSubjectSemDraft(s.semester);
+                      setSubjectCreditsDraft(s.credits);
+                    }}
+                  />
                 </div>
 
                 <div>
