@@ -164,6 +164,26 @@ export function makeAuthorStamp(user: UserProfile) {
   };
 }
 
+export function loadFounderToken(): string {
+  try {
+    return sessionStorage.getItem('brocode_founder_token_v1') ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveFounderToken(token: string | null): void {
+  try {
+    if (token) {
+      sessionStorage.setItem('brocode_founder_token_v1', token);
+    } else {
+      sessionStorage.removeItem('brocode_founder_token_v1');
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 export function loadCurrentUser(): UserProfile | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEYS.CURRENT_USER);
@@ -183,8 +203,12 @@ export function saveCurrentUser(user: UserProfile | null): void {
     localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
     if (user) {
       sessionStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
+      if (!isFounderEntity(user)) {
+        saveFounderToken(null);
+      }
     } else {
       sessionStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+      saveFounderToken(null);
     }
   } catch {
     // Ignore
@@ -409,6 +433,17 @@ export async function syncMemberToCloud(
   );
 }
 
+export async function removeMemberFromCloud(
+  config: FirebaseConfig,
+  groupId: string,
+  memberId: string
+): Promise<void> {
+  const db = getDb(config);
+  await deleteDoc(
+    doc(db, 'workspaces', groupId || 'brocode-main', 'members', memberId)
+  );
+}
+
 export async function syncBlackboardToCloud(
   config: FirebaseConfig,
   groupId: string,
@@ -490,6 +525,7 @@ export async function mutateVercelCloudVault<T = Record<string, unknown>>(
     | 'registerMember'
     | 'loginMember'
     | 'updateMemberProfile'
+    | 'removeMember'
     | 'updateBlackboard',
   payload: unknown
 ): Promise<CloudMutationResult<T>> {
@@ -553,9 +589,11 @@ export async function loginMemberWithPassword(
     member: UserProfile;
     members: UserProfile[];
     passwordClaimed?: boolean;
+    founderToken?: string;
   }>(passkey, 'loginMember', { name, password });
 
   if (res.ok && res.data?.member) {
+    if (res.data.founderToken) saveFounderToken(res.data.founderToken);
     return {
       ok: true,
       member: res.data.member,
@@ -649,9 +687,11 @@ export async function updateMemberProfileCloud(
   const res = await mutateVercelCloudVault<{
     member: UserProfile;
     members: UserProfile[];
+    founderToken?: string;
   }>(passkey, 'updateMemberProfile', payload);
 
   if (res.ok && res.data?.member) {
+    if (res.data.founderToken) saveFounderToken(res.data.founderToken);
     return { ok: true, member: res.data.member, members: res.data.members };
   }
   if (!res.offline) {
@@ -664,6 +704,50 @@ export async function updateMemberProfileCloud(
   }
   const nextMembers = localMembers.map((m) => (m.id === payload.id ? payload : m));
   return { ok: true, member: payload, members: nextMembers };
+}
+
+export async function removeMemberAsFounder(
+  passkey: string,
+  targetId: string,
+  localMembers: UserProfile[],
+  founderPassword?: string
+): Promise<{
+  ok: boolean;
+  error?: string;
+  needsFounderPassword?: boolean;
+  members?: UserProfile[];
+}> {
+  const founderToken = loadFounderToken();
+  const res = await mutateVercelCloudVault<{
+    removedId: string;
+    members: UserProfile[];
+    founderToken?: string;
+  }>(passkey, 'removeMember', {
+    targetId,
+    ...(founderToken ? { founderToken } : {}),
+    ...(founderPassword ? { founderPassword } : {}),
+  });
+
+  if (res.ok && res.data?.members) {
+    if (res.data.founderToken) saveFounderToken(res.data.founderToken);
+    return { ok: true, members: res.data.members };
+  }
+  if (!res.offline) {
+    return {
+      ok: false,
+      error: res.error || 'Could not remove member.',
+      needsFounderPassword: res.status === 403,
+    };
+  }
+
+  // Offline local dev fallback
+  const target = localMembers.find((m) => m.id === targetId);
+  if (!target) return { ok: false, error: 'Member not found.' };
+  if (isFounderEntity(target)) return { ok: false, error: 'Founder cannot be removed.' };
+  return {
+    ok: true,
+    members: localMembers.filter((m) => m.id !== targetId),
+  };
 }
 
 export function exportWorkspaceJSON(state: WorkspaceState): void {

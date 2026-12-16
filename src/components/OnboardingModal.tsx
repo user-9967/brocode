@@ -8,6 +8,7 @@ import {
   LogOut,
   Upload,
   UserCheck,
+  UserMinus,
   UserPlus,
   Users,
   X,
@@ -17,9 +18,11 @@ import { AVATAR_COLORS, AVATAR_ICONS } from '../constants/avatars';
 import {
   createUniqueId,
   isFounderEntity,
+  loadFounderToken,
   loginMemberWithPassword,
   normalizeMemberName,
   registerMemberWithPassword,
+  removeMemberAsFounder,
   updateMemberProfileCloud,
 } from '../services/storage';
 import { CleanAvatarBadge, FounderBadge } from './AvatarBadge';
@@ -33,6 +36,11 @@ interface OnboardingModalProps {
   onAuthenticated: (
     user: UserProfile,
     updatedMembers?: UserProfile[],
+    message?: string
+  ) => void;
+  onMembersUpdated?: (
+    updatedMembers: UserProfile[],
+    removedId: string,
     message?: string
   ) => void;
   onSignOut?: () => void;
@@ -75,6 +83,7 @@ export function OnboardingModal({
   existingMembers,
   currentUser,
   onAuthenticated,
+  onMembersUpdated,
   onSignOut,
   onClose,
 }: OnboardingModalProps) {
@@ -92,9 +101,12 @@ export function OnboardingModal({
   const [avatarValue, setAvatarValue] = useState('rocket');
   const [color, setColor] = useState(AVATAR_COLORS[0]);
 
-  // Crew quick-switch password prompt
+  // Crew quick-switch password prompt & Founder removal
   const [selectedCrewId, setSelectedCrewId] = useState<string | null>(null);
   const [crewPassword, setCrewPassword] = useState('');
+  const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
+  const [founderPwdForRemove, setFounderPwdForRemove] = useState('');
+  const [needsFounderPwd, setNeedsFounderPwd] = useState(false);
 
   // Edit current profile fields
   const [editName, setEditName] = useState(currentUser?.name ?? '');
@@ -298,6 +310,39 @@ export function OnboardingModal({
 
   const isCurrentFounder = isFounderEntity(currentUser);
 
+  const handleConfirmRemoveMember = async (
+    e: React.FormEvent,
+    member: UserProfile
+  ) => {
+    e.preventDefault();
+    if (!isCurrentFounder || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await removeMemberAsFounder(
+        passkey,
+        member.id,
+        existingMembers,
+        founderPwdForRemove || undefined
+      );
+      if (!res.ok || !res.members) {
+        if (res.needsFounderPassword) setNeedsFounderPwd(true);
+        setError(res.error || `Could not remove ${member.name}.`);
+        return;
+      }
+      setPendingRemoveId(null);
+      setFounderPwdForRemove('');
+      setNeedsFounderPwd(false);
+      onMembersUpdated?.(
+        res.members,
+        member.id,
+        `Removed ${member.name} from BroCode 108`
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <dialog
       ref={dialogRef}
@@ -416,51 +461,79 @@ export function OnboardingModal({
               {existingMembers.map((member) => {
                 const isCurrent = currentUser?.id === member.id;
                 const isSelected = selectedCrewId === member.id;
+                const isRemoving = pendingRemoveId === member.id;
                 const founder = isFounderEntity(member);
+                const canRemove = isCurrentFounder && !founder && !isCurrent;
                 return (
                   <div
                     key={member.id}
                     className={`border bg-[var(--bg-canvas)] transition-colors ${
-                      isSelected
+                      isSelected || isRemoving
                         ? 'border-[#FF4F00]'
                         : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (isCurrent) return;
-                        setSelectedCrewId(isSelected ? null : member.id);
-                        setCrewPassword('');
-                        setError('');
-                      }}
-                      className="w-full flex items-center justify-between p-3 cursor-pointer text-left gap-3"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <CleanAvatarBadge user={member} size="md" />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-semibold text-sm truncate">
-                              {member.name}
-                            </span>
-                            {founder && <FounderBadge />}
-                          </div>
-                          <div className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
-                            {member.role}
+                    <div className="flex items-center gap-2 pr-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isCurrent) return;
+                          setPendingRemoveId(null);
+                          setSelectedCrewId(isSelected ? null : member.id);
+                          setCrewPassword('');
+                          setError('');
+                        }}
+                        className="flex-1 min-w-0 flex items-center justify-between p-3 cursor-pointer text-left gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <CleanAvatarBadge user={member} size="md" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-sm truncate">
+                                {member.name}
+                              </span>
+                              {founder && <FounderBadge />}
+                            </div>
+                            <div className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
+                              {member.role}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                      {isCurrent ? (
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2 py-0.5 border border-[#35D07F]/40 text-[#35D07F] shrink-0">
-                          <Check size={11} /> ACTIVE
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 border border-[var(--border-subtle)] text-[var(--text-secondary)] shrink-0">
-                          <Lock size={10} />
-                          {member.hasPassword ? 'PASSWORD' : 'CLAIM'}
-                        </span>
+                        {isCurrent ? (
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2 py-0.5 border border-[#35D07F]/40 text-[#35D07F] shrink-0">
+                            <Check size={11} /> ACTIVE
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 border border-[var(--border-subtle)] text-[var(--text-secondary)] shrink-0">
+                            <Lock size={10} />
+                            {member.hasPassword ? 'PASSWORD' : 'CLAIM'}
+                          </span>
+                        )}
+                      </button>
+
+                      {canRemove && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCrewId(null);
+                            setPendingRemoveId(isRemoving ? null : member.id);
+                            setFounderPwdForRemove('');
+                            setNeedsFounderPwd(!loadFounderToken());
+                            setError('');
+                          }}
+                          title={`Remove ${member.name} from room`}
+                          aria-label={`Remove ${member.name}`}
+                          className={`inline-flex items-center gap-1 px-2 py-1 border font-mono text-[10px] font-bold transition-colors cursor-pointer shrink-0 ${
+                            isRemoving
+                              ? 'border-[#FF4F00] bg-[#FF4F00] text-white'
+                              : 'border-[#FF4F00]/40 text-[#FF4F00] hover:bg-[#FF4F00]/12'
+                          }`}
+                        >
+                          <UserMinus size={11} />
+                          REMOVE
+                        </button>
                       )}
-                    </button>
+                    </div>
 
                     {isSelected && !isCurrent && (
                       <form
@@ -487,6 +560,46 @@ export function OnboardingModal({
                         >
                           {busy ? 'CHECKING...' : 'VERIFY & LOGIN'}
                         </button>
+                      </form>
+                    )}
+
+                    {isRemoving && canRemove && (
+                      <form
+                        onSubmit={(e) => handleConfirmRemoveMember(e, member)}
+                        className="px-3 pb-3 pt-2.5 border-t border-[#FF4F00]/40 bg-[#FF4F00]/6 space-y-2"
+                      >
+                        <div className="font-mono text-[11px] text-[#FF4F00] font-semibold">
+                          Remove {member.name} from BroCode 108? Their active session will be signed out.
+                        </div>
+                        {(needsFounderPwd || !loadFounderToken()) && (
+                          <input
+                            type="password"
+                            required
+                            value={founderPwdForRemove}
+                            onChange={(e) => setFounderPwdForRemove(e.target.value)}
+                            placeholder="Verify Ismail's Founder password..."
+                            className="w-full px-3 py-1.5 bg-[var(--bg-surface)] border border-[var(--border-strong)] focus:border-[#FF4F00] focus:outline-none text-xs font-mono"
+                          />
+                        )}
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPendingRemoveId(null);
+                              setError('');
+                            }}
+                            className="px-3 py-1 border border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-secondary)] cursor-pointer"
+                          >
+                            CANCEL
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={busy}
+                            className="px-3 py-1 bg-[#FF4F00] hover:bg-[#e04600] disabled:opacity-50 text-white font-mono text-[11px] font-bold cursor-pointer"
+                          >
+                            {busy ? 'REMOVING...' : 'CONFIRM REMOVE'}
+                          </button>
+                        </div>
                       </form>
                     )}
                   </div>

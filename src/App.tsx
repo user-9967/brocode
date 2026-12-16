@@ -37,14 +37,17 @@ import {
   fetchVercelCloudVault,
   getDefaultWorkspace,
   getThemePreference,
+  isFounderEntity,
   loadCurrentUser,
   loadFirebaseConfig,
   loadGeminiKey,
   loadWorkspace,
   makeAuthorStamp,
   mutateVercelCloudVault,
+  removeMemberFromCloud,
   saveCurrentUser,
   saveFirebaseConfig,
+  saveFounderToken,
   saveGeminiKey,
   saveWorkspaceLocal,
   subscribeLocalBroadcast,
@@ -116,6 +119,25 @@ export function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() =>
     loadCurrentUser()
   );
+  const currentUserRef = useRef<UserProfile | null>(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  const evictIfRemoved = (members?: UserProfile[]) => {
+    const signedIn = currentUserRef.current;
+    if (
+      signedIn &&
+      !isFounderEntity(signedIn) &&
+      members &&
+      !members.some((m) => m.id === signedIn.id)
+    ) {
+      saveCurrentUser(null);
+      setCurrentUser(null);
+      setOnboardingOpen(true);
+      showToast('Your access was removed by the Founder', 'err');
+    }
+  };
   const [theme, setTheme] = useState<ThemePreference>(() => getThemePreference());
   const [geminiKey, setGeminiKey] = useState<string>(() => loadGeminiKey());
   const [fbState, setFbState] = useState(() => loadFirebaseConfig());
@@ -189,6 +211,7 @@ export function App() {
           setStorage85AlertOpen(true);
         }
       }
+      evictIfRemoved(patch.members);
       setWorkspace((prev) => {
         const next: WorkspaceState = {
           ...prev,
@@ -227,6 +250,7 @@ export function App() {
   // Multi-tab instant sync (BroadcastChannel + storage events)
   useEffect(() => {
     return subscribeLocalBroadcast((incoming) => {
+      evictIfRemoved(incoming.members);
       setWorkspace(incoming);
     });
   }, []);
@@ -243,7 +267,8 @@ export function App() {
       loadWorkspace(),
       (patch) => {
         if (!active) return;
-        setWorkspace((prev) => {
+        evictIfRemoved(patch.members);
+      setWorkspace((prev) => {
           const next = { ...prev, ...patch };
           saveWorkspaceLocal(next);
           return next;
@@ -399,7 +424,8 @@ export function App() {
       groupId,
       workspace,
       (patch) => {
-        setWorkspace((prev) => {
+        evictIfRemoved(patch.members);
+      setWorkspace((prev) => {
           const next = { ...prev, ...patch };
           saveWorkspaceLocal(next);
           return next;
@@ -473,6 +499,7 @@ export function App() {
                 } catch {
                   // Ignore
                 }
+                saveFounderToken(null);
                 setPasskey('');
                 setUnlocked(false);
               }}
@@ -858,6 +885,15 @@ export function App() {
         existingMembers={workspace.members}
         currentUser={currentUser}
         onAuthenticated={handleAuthenticatedUser}
+        onMembersUpdated={(updatedMembers, removedId, message) => {
+          updateWorkspace((prev) => ({ ...prev, members: updatedMembers }));
+          if (fbState.config && cloudStatus === 'connected') {
+            removeMemberFromCloud(fbState.config, fbState.groupId, removedId).catch(
+              () => {}
+            );
+          }
+          if (message) showToast(message, 'ok');
+        }}
         onSignOut={() => {
           saveCurrentUser(null);
           setCurrentUser(null);

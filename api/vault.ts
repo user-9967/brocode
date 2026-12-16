@@ -1,7 +1,8 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { BlobPreconditionFailedError, get, head, put } from '@vercel/blob';
 
 const PASSKEY = process.env.BROCODE_PASSKEY || 'CB108';
+const FOUNDER_TOKEN_SECRET = process.env.BLOB_READ_WRITE_TOKEN || PASSKEY;
 const HOBBY_BLOB_LIMIT_BYTES = 1024 * 1024 * 1024; // 1 GB official Hobby limit
 const MAX_REQUEST_BYTES = 3_800_000; // Guard under Vercel's 4.5 MB Function payload limit
 
@@ -97,6 +98,33 @@ function verifyPassword(password: string, stored: string): boolean {
   const actual = scryptSync(password, salt, 64);
   if (expected.length !== actual.length) return false;
   return timingSafeEqual(expected, actual);
+}
+
+function createFounderToken(memberId: string): string {
+  const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const payload = `${memberId}:${exp}`;
+  const sig = createHmac('sha256', FOUNDER_TOKEN_SECRET)
+    .update(payload)
+    .digest('hex');
+  return `${payload}:${sig}`;
+}
+
+function verifyFounderToken(token?: string): boolean {
+  if (!token) return false;
+  const parts = token.split(':');
+  if (parts.length !== 3) return false;
+  const [memberId, expStr, sigHex] = parts;
+  if (memberId !== 'seed-ismail') return false;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || Date.now() > exp) return false;
+  if (!sigHex || sigHex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(sigHex)) {
+    return false;
+  }
+  const expected = createHmac('sha256', FOUNDER_TOKEN_SECRET)
+    .update(`${memberId}:${expStr}`)
+    .digest();
+  const actual = Buffer.from(sigHex, 'hex');
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -271,6 +299,7 @@ interface VaultMutation {
     | 'registerMember'
     | 'loginMember'
     | 'updateMemberProfile'
+    | 'removeMember'
     | 'updateBlackboard';
   payload: unknown;
 }
@@ -492,6 +521,9 @@ export async function POST(req: Request): Promise<Response> {
           member: sanitizeMember(loggedIn),
           members: nextList.map(sanitizeMember),
           passwordClaimed,
+          ...(isFounderMember(loggedIn)
+            ? { founderToken: createFounderToken(loggedIn.id) }
+            : {}),
         });
       }
 
@@ -568,6 +600,60 @@ export async function POST(req: Request): Promise<Response> {
           ok: true,
           member: sanitizeMember(updatedMember),
           members: nextList.map(sanitizeMember),
+          ...(isFounderMember(updatedMember)
+            ? { founderToken: createFounderToken(updatedMember.id) }
+            : {}),
+        });
+      }
+
+      case 'removeMember': {
+        const { targetId, founderToken, founderPassword } = body.payload as {
+          targetId?: string;
+          founderToken?: string;
+          founderPassword?: string;
+        };
+        if (!targetId?.trim()) {
+          return Response.json({ error: 'Missing member ID to remove.' }, { status: 400 });
+        }
+
+        let founderId = 'seed-ismail';
+        const nextList = await mutateWithRetry<StoredMember[]>(
+          BLOB_PATHS.members,
+          [],
+          (members) => {
+            const founder = members.find((m) => isFounderMember(m));
+            if (founder) founderId = founder.id;
+
+            const tokenOk = verifyFounderToken(founderToken);
+            const passwordOk = Boolean(
+              founderPassword &&
+                founder?.passwordHash &&
+                verifyPassword(founderPassword, founder.passwordHash)
+            );
+            if (!tokenOk && !passwordOk) {
+              throw new HttpError(
+                403,
+                'Only Ismail (Founder) can remove members. Verify with Founder password.'
+              );
+            }
+
+            const target = members.find((m) => m.id === targetId);
+            if (!target) {
+              throw new HttpError(404, 'Member not found.');
+            }
+            if (isFounderMember(target)) {
+              throw new HttpError(400, 'Founder account cannot be removed.');
+            }
+
+            return members.filter((m) => m.id !== targetId);
+          }
+        );
+
+        return Response.json({
+          ok: true,
+          removedId: targetId,
+          members: nextList.map(sanitizeMember),
+          founderToken: createFounderToken(founderId),
         });
       }
 
