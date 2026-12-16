@@ -16,6 +16,36 @@ function getKey(req: Request, url?: URL): string {
   ).trim();
 }
 
+function inferMimeFromFilename(name: string): string | null {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  const map: Record<string, string> = {
+    pdf: 'application/pdf',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    txt: 'text/plain; charset=utf-8',
+    md: 'text/markdown; charset=utf-8',
+    csv: 'text/csv; charset=utf-8',
+    json: 'application/json; charset=utf-8',
+    log: 'text/plain; charset=utf-8',
+    c: 'text/plain; charset=utf-8',
+    cpp: 'text/plain; charset=utf-8',
+    h: 'text/plain; charset=utf-8',
+    hpp: 'text/plain; charset=utf-8',
+    py: 'text/plain; charset=utf-8',
+    java: 'text/plain; charset=utf-8',
+    sql: 'text/plain; charset=utf-8',
+    sh: 'text/plain; charset=utf-8',
+    mp3: 'audio/mpeg',
+    wav: 'audio/wav',
+    mp4: 'video/mp4',
+    webm: 'video/webm',
+  };
+  return map[ext] ?? null;
+}
+
 export async function POST(req: Request): Promise<Response> {
   if (getKey(req) !== PASSKEY) return unauthorized();
 
@@ -35,9 +65,12 @@ export async function POST(req: Request): Promise<Response> {
     } catch {
       originalName = encodedName.trim() || 'syllabus-file';
     }
+    const headerType =
+      req.headers.get('content-type')?.split(';')[0]?.trim() || '';
     const mimeType =
-      req.headers.get('content-type')?.split(';')[0]?.trim() ||
-      'application/octet-stream';
+      (!headerType || headerType === 'application/octet-stream'
+        ? inferMimeFromFilename(originalName)
+        : headerType) || 'application/octet-stream';
 
     const buf = await req.arrayBuffer();
     if (buf.byteLength === 0) {
@@ -98,7 +131,11 @@ export async function GET(req: Request): Promise<Response> {
       pathname.split('/').pop()?.replace(/^[0-9a-f]+-/, '') ||
       'file';
     const forceDownload = url.searchParams.get('download') === '1';
-    const rawType = res.blob.contentType || 'application/octet-stream';
+    const storedType = res.blob.contentType || 'application/octet-stream';
+    const rawType =
+      storedType === 'application/octet-stream'
+        ? inferMimeFromFilename(requestedName) ?? storedType
+        : storedType;
     const isScriptable =
       rawType.includes('html') || rawType.includes('svg') || rawType.includes('javascript');
     const disposition =
@@ -107,7 +144,7 @@ export async function GET(req: Request): Promise<Response> {
     return new Response(res.stream, {
       status: 200,
       headers: {
-        'Content-Type': isScriptable ? 'application/octet-stream' : rawType,
+        'Content-Type': isScriptable ? 'text/plain; charset=utf-8' : rawType,
         'Content-Disposition': `${disposition}; filename="${requestedName}"`,
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'private, max-age=3600',

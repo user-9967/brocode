@@ -10,7 +10,6 @@ import {
   Copy,
   Download,
   Edit3,
-  ExternalLink,
   Eye,
   FileText,
   FlaskConical,
@@ -20,10 +19,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { Subject, VaultItem } from '../types';
+import type { Subject, VaultAttachment, VaultItem } from '../types';
 import { formatBytes, getAttachmentUrl } from '../services/storage';
 import { AuthorChip, CleanAvatarBadge } from './AvatarBadge';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FileViewerModal } from './FileViewerModal';
 
 interface ItemDetailModalProps {
   item: VaultItem | null;
@@ -80,7 +80,7 @@ export function ItemDetailModal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [previewAttId, setPreviewAttId] = useState<string | null>(null);
+  const [viewerAttachment, setViewerAttachment] = useState<VaultAttachment | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   useEffect(() => {
@@ -276,82 +276,46 @@ export function ItemDetailModal({
                 </div>
                 <div className="space-y-2">
                   {item.attachments.map((att) => {
-                    const isPdf =
-                      att.mimeType.includes('pdf') ||
-                      att.name.toLowerCase().endsWith('.pdf');
-                    const isImg = att.mimeType.startsWith('image/');
-                    const canPreview = isPdf || isImg;
-                    const inlineUrl = getAttachmentUrl(att, passkey, false);
                     const dlUrl = getAttachmentUrl(att, passkey, true);
-                    const isPreviewing = previewAttId === att.id;
 
                     return (
                       <div
                         key={att.id}
-                        className="border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                        className="border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#38BDF8]/60 transition-colors"
                       >
                         <div className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => setViewerAttachment(att)}
+                            className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
+                          >
                             <Paperclip size={13} className="text-[#38BDF8] shrink-0" />
-                            <span className="font-mono font-semibold truncate">
+                            <span className="font-mono font-semibold truncate group-hover:text-[#38BDF8] transition-colors">
                               {att.name}
                             </span>
                             <span className="font-mono text-[10px] text-[var(--text-muted)] shrink-0">
                               {formatBytes(att.size)}
                             </span>
-                          </div>
+                          </button>
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {canPreview && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPreviewAttId(isPreviewing ? null : att.id)
-                                }
-                                className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#38BDF8]/40 text-[#38BDF8] hover:bg-[#38BDF8]/10 font-mono text-[11px] cursor-pointer"
-                              >
-                                <Eye size={11} />
-                                {isPreviewing ? 'HIDE' : 'PREVIEW'}
-                              </button>
-                            )}
-                            {canPreview && (
-                              <a
-                                href={inlineUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] font-mono text-[11px]"
-                              >
-                                <ExternalLink size={11} />
-                                OPEN
-                              </a>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => setViewerAttachment(att)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#38BDF8]/15 border border-[#38BDF8]/50 text-[#38BDF8] hover:bg-[#38BDF8]/25 font-mono text-[11px] font-bold cursor-pointer"
+                            >
+                              <Eye size={11} />
+                              OPEN IN SITE
+                            </button>
                             <a
                               href={dlUrl}
                               download={att.name}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#FF4F00] hover:bg-[#e04600] text-white font-mono text-[11px] font-bold"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 border border-[var(--border-subtle)] hover:border-[#FF4F00] text-[var(--text-secondary)] hover:text-[#FF4F00] font-mono text-[11px]"
                             >
                               <Download size={11} />
                               SAVE
                             </a>
                           </div>
                         </div>
-
-                        {isPreviewing && (
-                          <div className="border-t border-[var(--border-subtle)] bg-[#0d1117] p-2">
-                            {isImg ? (
-                              <img
-                                src={inlineUrl}
-                                alt={att.name}
-                                className="max-h-[420px] mx-auto object-contain"
-                              />
-                            ) : (
-                              <iframe
-                                src={inlineUrl}
-                                title={att.name}
-                                className="w-full h-[420px] bg-white"
-                              />
-                            )}
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -495,6 +459,12 @@ export function ItemDetailModal({
           setConfirmDeleteOpen(false);
           if (item) onDelete(item.id);
         }}
+      />
+      <FileViewerModal
+        key={viewerAttachment?.id ?? 'closed'}
+        attachment={viewerAttachment}
+        passkey={passkey}
+        onClose={() => setViewerAttachment(null)}
       />
     </dialog>
   );
