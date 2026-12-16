@@ -11,9 +11,9 @@ export interface SearchMatch {
 
 function getActivePasskey(): string {
   try {
-    return sessionStorage.getItem('brocode_passkey_v1') || 'CB108';
+    return sessionStorage.getItem('brocode_passkey_v1') ?? '';
   } catch {
-    return 'CB108';
+    return '';
   }
 }
 

@@ -34,7 +34,7 @@ const STORAGE_KEYS = {
 export function getDefaultWorkspace(): WorkspaceState {
   return {
     groupName: 'BROCODE // MISSION VAULT',
-    groupCode: 'CB108',
+    groupCode: 'PRIVATE',
     members: SEED_MEMBERS,
     subjects: SEED_SUBJECTS,
     items: SEED_ITEMS,
@@ -246,12 +246,12 @@ export function loadFirebaseConfig(): { config: FirebaseConfig | null; groupId: 
     if (envCfg) {
       return {
         config: JSON.parse(envCfg) as FirebaseConfig,
-        groupId: (import.meta.env.VITE_FIREBASE_GROUP as string | undefined) || 'brocode-cb108',
+        groupId: (import.meta.env.VITE_FIREBASE_GROUP as string | undefined) || 'brocode-private',
       };
     }
-    return { config: null, groupId: 'brocode-cb108' };
+    return { config: null, groupId: 'brocode-private' };
   } catch {
-    return { config: null, groupId: 'brocode-cb108' };
+    return { config: null, groupId: 'brocode-private' };
   }
 }
 
@@ -772,7 +772,7 @@ export function getAttachmentUrl(
   const params = new URLSearchParams({
     path: att.pathname,
     name: att.name,
-    key: passkey || 'CB108',
+    key: passkey,
     ...(download ? { download: '1' } : {}),
   });
   return `/api/file?${params.toString()}`;
@@ -804,7 +804,7 @@ export async function uploadVaultAttachment(
       method: 'POST',
       headers: {
         'Content-Type': file.type || 'application/octet-stream',
-        'x-brocode-key': passkey || 'CB108',
+        'x-brocode-key': passkey,
         'x-file-name': encodeURIComponent(file.name),
       },
       body: file,

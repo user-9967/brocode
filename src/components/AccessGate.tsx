@@ -6,18 +6,6 @@ interface AccessGateProps {
   onUnlock: (passkey: string) => void;
 }
 
-// SHA-256 hex of "CB108"
-const TARGET_HASH =
-  '3cc5777dd279ee6b70fbbf70ccbb98596085c36a4e000df1e158e800f116d537';
-
-async function sha256Hex(text: string): Promise<string> {
-  const data = new TextEncoder().encode(text);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
 export function AccessGate({ onUnlock }: AccessGateProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -25,23 +13,31 @@ export function AccessGate({ onUnlock }: AccessGateProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password.trim() || checking) return;
+    const entered = password.trim();
+    if (!entered || checking) return;
     setChecking(true);
     setError('');
     try {
-      const hash = await sha256Hex(password.trim());
-      if (hash === TARGET_HASH) {
-        onUnlock(password.trim());
+      const res = await fetch('/api/vault?verify=1', {
+        headers: { 'x-brocode-key': entered },
+        cache: 'no-store',
+      });
+      if (res.status === 401) {
+        setError('ACCESS_DENIED // INVALID PASSKEY');
+        return;
+      }
+      if (!res.ok) {
+        setError('VERIFICATION_UNAVAILABLE // TRY AGAIN');
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean };
+      if (data.ok) {
+        onUnlock(entered);
       } else {
         setError('ACCESS_DENIED // INVALID PASSKEY');
       }
     } catch {
-      // Fallback if WebCrypto is unavailable in non-secure context
-      if (password.trim() === 'CB108') {
-        onUnlock(password.trim());
-      } else {
-        setError('ACCESS_DENIED // INVALID PASSKEY');
-      }
+      setError('NETWORK_ERROR // CHECK CONNECTION');
     } finally {
       setChecking(false);
     }
@@ -62,7 +58,7 @@ export function AccessGate({ onUnlock }: AccessGateProps) {
             ACCESS REQUIRED
           </h1>
           <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-            Enter your group passkey to continue.
+            Private squad room. Enter your group passkey to continue.
           </p>
         </div>
 

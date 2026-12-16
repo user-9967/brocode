@@ -95,7 +95,10 @@ export function App() {
   });
   const [unlocked, setUnlocked] = useState<boolean>(() => {
     try {
-      return sessionStorage.getItem('brocode_unlocked_cb108') === '1';
+      return (
+        sessionStorage.getItem('brocode_unlocked_v2') === '1' &&
+        Boolean(sessionStorage.getItem('brocode_passkey_v1'))
+      );
     } catch {
       return false;
     }
@@ -187,8 +190,8 @@ export function App() {
   // Built-in Vercel Blob Cloud sync (auto-connects globally when unlocked)
   // Skipped when custom Firebase sync is active so backends don't overwrite each other.
   useEffect(() => {
-    if (!unlocked || fbState.config) return;
-    const activeKey = passkey || 'CB108';
+    if (!unlocked || !passkey || fbState.config) return;
+    const activeKey = passkey;
     let mounted = true;
     const isBoardMode = mode === 'blackboard';
 
@@ -339,7 +342,7 @@ export function App() {
     lastLocalEditRef.current = Date.now();
     inFlightWritesRef.current += 1;
     try {
-      const res = await mutateVercelCloudVault<T>(passkey || 'CB108', action, payload);
+      const res = await mutateVercelCloudVault<T>(passkey, action, payload);
       if (res.ok) {
         hasUnsyncedEditRef.current = false;
         setVercelCloudActive(true);
@@ -477,12 +480,12 @@ export function App() {
     unsubRef.current = unsub;
   };
 
-  if (!unlocked) {
+  if (!unlocked || !passkey) {
     return (
       <AccessGate
         onUnlock={(enteredKey) => {
           try {
-            sessionStorage.setItem('brocode_unlocked_cb108', '1');
+            sessionStorage.setItem('brocode_unlocked_v2', '1');
             sessionStorage.setItem('brocode_passkey_v1', enteredKey);
           } catch {
             // Ignore
@@ -532,7 +535,7 @@ export function App() {
               type="button"
               onClick={() => {
                 try {
-                  sessionStorage.removeItem('brocode_unlocked_cb108');
+                  sessionStorage.removeItem('brocode_unlocked_v2');
                   sessionStorage.removeItem('brocode_passkey_v1');
                 } catch {
                   // Ignore
@@ -650,7 +653,7 @@ export function App() {
                 type="button"
                 onClick={() => {
                   try {
-                    sessionStorage.removeItem('brocode_unlocked_cb108');
+                    sessionStorage.removeItem('brocode_unlocked_v2');
                     sessionStorage.removeItem('brocode_passkey_v1');
                   } catch {
                     // Ignore
@@ -952,7 +955,7 @@ export function App() {
         key={`onboarding-${onboardingOpen}-${currentUser?.id ?? 'anon'}`}
         open={onboardingOpen}
         canClose={Boolean(currentUser)}
-        passkey={passkey || 'CB108'}
+        passkey={passkey}
         existingMembers={workspace.members}
         currentUser={currentUser}
         onAuthenticated={handleAuthenticatedUser}
@@ -976,7 +979,7 @@ export function App() {
       <ItemDetailModal
         item={resolvedViewingItem}
         subject={resolvedViewingItem ? subjectMap.get(resolvedViewingItem.subjectId) : undefined}
-        passkey={passkey || 'CB108'}
+        passkey={passkey}
         onClose={() => setViewingItem(null)}
         onEdit={(item) => {
           setViewingItem(null);
@@ -1062,7 +1065,7 @@ export function App() {
             open={editorOpen}
             editingItem={editingItem}
             defaultType={activeTab === 'all' ? 'note' : activeTab}
-            passkey={passkey || 'CB108'}
+            passkey={passkey}
             subjects={workspace.subjects}
             currentUser={currentUser}
             geminiKey={geminiKey}
@@ -1127,7 +1130,7 @@ export function App() {
           <FolderUploadModal
             key={`folder-${folderUploadOpen}`}
             open={folderUploadOpen}
-            passkey={passkey || 'CB108'}
+            passkey={passkey}
             subjects={workspace.subjects}
             currentUser={currentUser}
             onClose={() => setFolderUploadOpen(false)}

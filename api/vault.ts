@@ -55,8 +55,10 @@ function unauthorized(msg = 'Unauthorized') {
 }
 
 function isAuthorized(req: Request): boolean {
-  const key = req.headers.get('x-brocode-key') ?? '';
-  return key.trim() === PASSKEY;
+  const key = (req.headers.get('x-brocode-key') ?? '').trim();
+  const a = Buffer.from(key, 'utf8');
+  const b = Buffer.from(PASSKEY, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export function normalizeMemberName(name: string): string {
@@ -234,6 +236,12 @@ export async function GET(req: Request): Promise<Response> {
 
   try {
     const url = new URL(req.url);
+    if (url.searchParams.get('verify') === '1') {
+      return Response.json(
+        { ok: true },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     const blackboardOnly = url.searchParams.get('blackboardOnly') === '1';
 
     if (blackboardOnly) {

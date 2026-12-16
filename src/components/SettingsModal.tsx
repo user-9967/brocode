@@ -64,7 +64,7 @@ export function SettingsModal({
   const [fbJson, setFbJson] = useState(
     firebaseConfig ? JSON.stringify(firebaseConfig, null, 2) : ''
   );
-  const [groupDraft, setGroupDraft] = useState(groupId || 'brocode-cb108');
+  const [groupDraft, setGroupDraft] = useState(groupId || 'brocode-private');
   const [parseError, setParseError] = useState('');
   const [keySaved, setKeySaved] = useState(false);
 
@@ -83,7 +83,7 @@ export function SettingsModal({
         setParseError('Config must include at least apiKey and projectId.');
         return;
       }
-      onConnectCloud(parsed, groupDraft.trim() || 'brocode-cb108');
+      onConnectCloud(parsed, groupDraft.trim() || 'brocode-private');
     } catch {
       setParseError('Please paste a valid JSON config.');
     }
