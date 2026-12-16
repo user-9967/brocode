@@ -17,6 +17,7 @@ import type {
   Subject,
   ThemePreference,
   UserProfile,
+  VaultAttachment,
   VaultItem,
   WorkspaceState,
 } from '../types';
@@ -421,6 +422,17 @@ export async function syncSubjectToCloud(
   );
 }
 
+export async function deleteSubjectFromCloud(
+  config: FirebaseConfig,
+  groupId: string,
+  subjectId: string
+): Promise<void> {
+  const db = getDb(config);
+  await deleteDoc(
+    doc(db, 'workspaces', groupId || 'brocode-main', 'subjects', subjectId)
+  );
+}
+
 export async function syncMemberToCloud(
   config: FirebaseConfig,
   groupId: string,
@@ -521,6 +533,7 @@ export async function mutateVercelCloudVault<T = Record<string, unknown>>(
     | 'upsertItems'
     | 'deleteItem'
     | 'upsertSubject'
+    | 'deleteSubject'
     | 'upsertMember'
     | 'registerMember'
     | 'loginMember'
@@ -747,6 +760,100 @@ export async function removeMemberAsFounder(
   return {
     ok: true,
     members: localMembers.filter((m) => m.id !== targetId),
+  };
+}
+
+export function getAttachmentUrl(
+  att: VaultAttachment,
+  passkey: string,
+  download = false
+): string {
+  if (att.localDataUrl) return att.localDataUrl;
+  const params = new URLSearchParams({
+    path: att.pathname,
+    name: att.name,
+    key: passkey || 'CB108',
+    ...(download ? { download: '1' } : {}),
+  });
+  return `/api/file?${params.toString()}`;
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export async function uploadVaultAttachment(
+  passkey: string,
+  file: File
+): Promise<{ ok: boolean; attachment?: VaultAttachment; error?: string }> {
+  const MAX_BYTES = 4_000_000;
+  if (file.size === 0) {
+    return { ok: false, error: `"${file.name}" is empty.` };
+  }
+  if (file.size > MAX_BYTES) {
+    return {
+      ok: false,
+      error: `"${file.name}" is ${formatBytes(file.size)}. Max 4 MB per file.`,
+    };
+  }
+
+  try {
+    const res = await fetch('/api/file', {
+      method: 'POST',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'x-brocode-key': passkey || 'CB108',
+        'x-file-name': encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    const text = await res.text().catch(() => '');
+    let parsed: { attachment?: VaultAttachment; error?: string } = {};
+    try {
+      if (text) parsed = JSON.parse(text) as typeof parsed;
+    } catch {
+      // Non-JSON 404 in local vite dev
+    }
+
+    if (res.ok && parsed.attachment) {
+      return { ok: true, attachment: parsed.attachment };
+    }
+    if (res.status !== 404 || parsed.error) {
+      return {
+        ok: false,
+        error: parsed.error || `Upload failed (${res.status})`,
+      };
+    }
+  } catch {
+    // Offline fallback below for local Vite dev
+  }
+
+  // Local dev fallback when /api/file is not running
+  if (file.size > 512_000) {
+    return {
+      ok: false,
+      error: 'Cloud file server unavailable locally for files > 512 KB.',
+    };
+  }
+  const localDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Read failed'));
+    reader.readAsDataURL(file);
+  });
+  return {
+    ok: true,
+    attachment: {
+      id: createUniqueId('att'),
+      name: file.name,
+      size: file.size,
+      mimeType: file.type || 'application/octet-stream',
+      pathname: `local/${file.name}`,
+      uploadedAt: new Date().toISOString(),
+      localDataUrl,
+    },
   };
 }
 

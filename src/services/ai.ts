@@ -90,6 +90,7 @@ export function localSmartSearch(
       sub?.code ?? '',
       item.labFields?.aim ?? '',
       item.labFields?.algorithm ?? '',
+      (item.attachments ?? []).map((a) => a.name).join(' '),
       item.codeBlocks.map((c) => `${c.filename} ${c.language} ${c.code}`).join(' '),
     ]
       .join(' ')
@@ -135,12 +136,17 @@ function buildVaultContext(items: VaultItem[], subjects: Subject[]): string {
       const labPreview = item.labFields
         ? `Aim: ${item.labFields.aim}\nAlgorithm: ${item.labFields.algorithm}`
         : '';
+      const filesPreview =
+        item.attachments && item.attachments.length > 0
+          ? `Files: ${item.attachments.map((a) => a.name).join(', ')}`
+          : '';
       return `ID: ${item.id}
 Type: ${item.type} | Subject: ${sub?.code ?? ''} ${sub?.name ?? ''} | Unit: ${item.unit}
 Title: ${item.title}
 Tags: ${item.tags.join(', ')}
 Summary: ${item.summary}
 Notes: ${item.markdown.slice(0, 700)}
+${filesPreview}
 ${labPreview}
 ${codePreview}`;
     })

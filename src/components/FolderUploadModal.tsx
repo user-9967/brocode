@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { FolderUp, FileCode2, FileText, X, Check } from 'lucide-react';
-import { createUniqueId, makeAuthorStamp } from '../services/storage';
+import { createUniqueId, makeAuthorStamp, uploadVaultAttachment } from '../services/storage';
 import type {
   CodeBlock,
   ItemType,
   Subject,
   UserProfile,
+  VaultAttachment,
   VaultItem,
 } from '../types';
 
@@ -17,10 +18,12 @@ interface ParsedFolderFile {
   kind: 'code' | 'markdown' | 'other';
   language: string;
   content: string;
+  rawFile?: File;
 }
 
 interface FolderUploadModalProps {
   open: boolean;
+  passkey: string;
   subjects: Subject[];
   currentUser: UserProfile;
   onClose: () => void;
@@ -55,6 +58,7 @@ function getExt(filename: string): string {
 
 export function FolderUploadModal({
   open,
+  passkey,
   subjects,
   currentUser,
   onClose,
@@ -68,6 +72,7 @@ export function FolderUploadModal({
   const [unit, setUnit] = useState('Folder Upload');
   const [importMode, setImportMode] = useState<'single' | 'per-file'>('single');
   const [reading, setReading] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -133,6 +138,7 @@ export function FolderUploadModal({
           kind: 'other',
           language: ext || 'file',
           content: `[Attached file: ${rel} (${Math.max(1, Math.round(f.size / 1024))} KB)]`,
+          rawFile: f,
         });
       }
     }
@@ -141,10 +147,21 @@ export function FolderUploadModal({
     setReading(false);
   };
 
-  const handleConfirmImport = () => {
-    if (files.length === 0) return;
+  const handleConfirmImport = async () => {
+    if (files.length === 0 || importing) return;
+    setImporting(true);
     const subject = subjects.find((s) => s.id === subjectId);
     const stamp = makeAuthorStamp(currentUser);
+
+    const attachmentMap = new Map<string, VaultAttachment>();
+    for (const f of files) {
+      if (f.kind === 'other' && f.rawFile) {
+        const res = await uploadVaultAttachment(passkey, f.rawFile);
+        if (res.ok && res.attachment) {
+          attachmentMap.set(f.relativePath, res.attachment);
+        }
+      }
+    }
 
     if (importMode === 'single') {
       const codeBlocks: CodeBlock[] = files
@@ -156,8 +173,9 @@ export function FolderUploadModal({
           code: f.content,
         }));
 
+      const attachments = Array.from(attachmentMap.values());
       const notesText = files
-        .filter((f) => f.kind !== 'code')
+        .filter((f) => f.kind === 'markdown')
         .map((f) => `### ${f.relativePath}\n${f.content}`)
         .join('\n\n');
 
@@ -168,9 +186,10 @@ export function FolderUploadModal({
         semester: subject?.semester ?? 'Semester 3',
         unit: unit.trim() || folderName,
         title: folderName || 'Uploaded Folder',
-        summary: `Imported folder with ${files.length} file(s) (${codeBlocks.length} code, ${files.length - codeBlocks.length} docs).`,
+        summary: `Imported folder with ${files.length} file(s) (${codeBlocks.length} code, ${attachments.length} file(s)).`,
         markdown: notesText || `Imported from folder: ${folderName}`,
         codeBlocks,
+        attachments,
         tags: ['Folder-Import', folderName].filter(Boolean),
         isPinned: false,
         status: 'in-progress',
@@ -187,42 +206,47 @@ export function FolderUploadModal({
 
       onImportItems([item]);
     } else {
-      const items: VaultItem[] = files.map((f) => ({
-        id: createUniqueId('item'),
-        type: f.kind === 'code' ? 'code' : itemType,
-        subjectId,
-        semester: subject?.semester ?? 'Semester 3',
-        unit: unit.trim() || folderName,
-        title: f.name,
-        summary: `Imported from ${f.relativePath}`,
-        markdown: f.kind === 'code' ? '' : f.content,
-        codeBlocks:
-          f.kind === 'code'
-            ? [
-                {
-                  id: createUniqueId('cb'),
-                  filename: f.relativePath,
-                  language: f.language,
-                  code: f.content,
-                },
-              ]
-            : [],
-        tags: ['Folder-Import', folderName].filter(Boolean),
-        isPinned: false,
-        status: 'in-progress',
-        createdBy: stamp,
-        lastEditedBy: stamp,
-        editHistory: [
-          {
-            ...stamp,
-            action: 'created',
-            summary: `Uploaded from folder "${folderName}"`,
-          },
-        ],
-      }));
+      const items: VaultItem[] = files.map((f) => {
+        const att = attachmentMap.get(f.relativePath);
+        return {
+          id: createUniqueId('item'),
+          type: f.kind === 'code' ? 'code' : itemType,
+          subjectId,
+          semester: subject?.semester ?? 'Semester 3',
+          unit: unit.trim() || folderName,
+          title: f.name,
+          summary: `Imported from ${f.relativePath}`,
+          markdown: f.kind === 'markdown' ? f.content : '',
+          codeBlocks:
+            f.kind === 'code'
+              ? [
+                  {
+                    id: createUniqueId('cb'),
+                    filename: f.relativePath,
+                    language: f.language,
+                    code: f.content,
+                  },
+                ]
+              : [],
+          attachments: att ? [att] : [],
+          tags: ['Folder-Import', folderName].filter(Boolean),
+          isPinned: false,
+          status: 'in-progress',
+          createdBy: stamp,
+          lastEditedBy: stamp,
+          editHistory: [
+            {
+              ...stamp,
+              action: 'created',
+              summary: `Uploaded from folder "${folderName}"`,
+            },
+          ],
+        };
+      });
       onImportItems(items);
     }
 
+    setImporting(false);
     setFiles([]);
     setFolderName('');
     onClose();
@@ -403,11 +427,13 @@ export function FolderUploadModal({
             </button>
             <button
               type="button"
-              disabled={files.length === 0}
+              disabled={files.length === 0 || importing}
               onClick={handleConfirmImport}
               className="px-4 py-2 bg-[#FF4F00] hover:bg-[#e04600] disabled:opacity-40 text-white font-mono text-xs font-bold cursor-pointer"
             >
-              IMPORT {files.length > 0 ? `(${files.length} FILES)` : ''}
+              {importing
+                ? 'UPLOADING FILES...'
+                : `IMPORT ${files.length > 0 ? `(${files.length} FILES)` : ''}`}
             </button>
           </div>
         </div>

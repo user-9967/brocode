@@ -1,22 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { FileEdit, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { FileEdit, Paperclip, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import type {
   CodeBlock,
   ItemType,
   LabFields,
   Subject,
   UserProfile,
+  VaultAttachment,
   VaultItem,
 } from '../types';
 import { aiAutoTagAndSummarize } from '../services/ai';
-import { createUniqueId, makeAuthorStamp } from '../services/storage';
+import {
+  createUniqueId,
+  formatBytes,
+  makeAuthorStamp,
+  uploadVaultAttachment,
+} from '../services/storage';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface ItemEditorModalProps {
   open: boolean;
   editingItem: VaultItem | null;
   defaultType?: ItemType;
+  passkey: string;
   subjects: Subject[];
   currentUser: UserProfile;
   geminiKey: string;
@@ -30,6 +37,7 @@ export function ItemEditorModal({
   open,
   editingItem,
   defaultType = 'note',
+  passkey,
   subjects,
   currentUser,
   geminiKey,
@@ -53,6 +61,11 @@ export function ItemEditorModal({
   const [codeBlocks, setCodeBlocks] = useState<CodeBlock[]>(
     editingItem?.codeBlocks ?? []
   );
+  const [attachments, setAttachments] = useState<VaultAttachment[]>(
+    editingItem?.attachments ?? []
+  );
+  const [uploadingFiles, setUploadingFiles] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [labFields, setLabFields] = useState<LabFields>(
     editingItem?.labFields ?? {
       aim: '',
@@ -82,6 +95,40 @@ export function ItemEditorModal({
     } else {
       onClose();
     }
+  };
+
+  const handleUploadFiles = async (fileList: FileList | null) => {
+    const selected = Array.from(fileList ?? []);
+    if (selected.length === 0) return;
+    setUploadingFiles(true);
+    setUploadError('');
+    const uploaded: VaultAttachment[] = [];
+    const errors: string[] = [];
+
+    for (const file of selected) {
+      const res = await uploadVaultAttachment(passkey, file);
+      if (res.ok && res.attachment) {
+        uploaded.push(res.attachment);
+      } else {
+        errors.push(res.error || `Failed uploading ${file.name}`);
+      }
+    }
+
+    if (uploaded.length > 0) {
+      setIsDirty(true);
+      setAttachments((prev) => [...prev, ...uploaded]);
+      if (!title.trim()) {
+        const baseName = uploaded[0].name
+          .replace(/\.[^.]+$/, '')
+          .replace(/[_-]+/g, ' ')
+          .trim();
+        if (baseName) setTitle(baseName);
+      }
+    }
+    if (errors.length > 0) {
+      setUploadError(errors.join(' • '));
+    }
+    setUploadingFiles(false);
   };
 
   const handleAddCodeBlock = () => {
@@ -143,6 +190,7 @@ export function ItemEditorModal({
       summary: summary.trim(),
       markdown: markdown.trim(),
       codeBlocks: cleanedCode,
+      attachments,
       labFields:
         type === 'lab'
           ? {
@@ -351,6 +399,73 @@ export function ItemEditorModal({
               />
             </div>
           )}
+
+          {/* Syllabus / Reference File Attachments */}
+          <div className="p-3.5 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-mono text-[11px] font-semibold text-[var(--text-secondary)] flex items-center gap-1.5">
+                <Paperclip size={12} className="text-[#38BDF8]" />
+                <span>
+                  {type === 'syllabus'
+                    ? `SYLLABUS_FILES // PDF, DOCS & IMAGES (${attachments.length})`
+                    : `ATTACH_FILES // PDF, SLIDES, IMAGES (${attachments.length})`}
+                </span>
+              </div>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#38BDF8]/12 border border-[#38BDF8]/45 hover:bg-[#38BDF8]/20 text-[#38BDF8] font-mono text-[11px] font-bold cursor-pointer">
+                <Upload size={12} />
+                {uploadingFiles ? 'UPLOADING...' : 'UPLOAD_FILE'}
+                <input
+                  type="file"
+                  multiple
+                  disabled={uploadingFiles}
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv,.zip,.c,.cpp,.py,.java,.js,.ts,.sql"
+                  onChange={(e) => {
+                    handleUploadFiles(e.target.files);
+                    e.target.value = '';
+                  }}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+
+            {uploadError && (
+              <p className="font-mono text-[11px] text-[#FF4F00]">{uploadError}</p>
+            )}
+
+            {attachments.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)]">
+                Attach official syllabus PDFs, lecture slides, scanned notes, or lab manuals (up to 4 MB per file).
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {attachments.map((att) => (
+                  <div
+                    key={att.id}
+                    className="px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Paperclip size={12} className="text-[#38BDF8] shrink-0" />
+                      <span className="font-mono truncate">{att.name}</span>
+                      <span className="font-mono text-[10px] text-[var(--text-muted)] shrink-0">
+                        {formatBytes(att.size)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDirty(true);
+                        setAttachments((prev) => prev.filter((a) => a.id !== att.id));
+                      }}
+                      aria-label={`Remove ${att.name}`}
+                      className="p-1 text-[var(--text-muted)] hover:text-[#FF4F00] cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           <div>
             <label className="block font-mono text-[11px] text-[var(--text-secondary)] mb-1">

@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
+  CheckCircle2,
   Code2,
+  Edit3,
   FileText,
   FlaskConical,
   FolderPlus,
   FolderUp,
   Lock,
+  Paperclip,
   PenTool,
   Pin,
   Plus,
@@ -33,6 +36,7 @@ import {
   connectFirebaseSync,
   createUniqueId,
   deleteItemFromCloud,
+  deleteSubjectFromCloud,
   estimateLocalStorageStats,
   fetchVercelCloudVault,
   getDefaultWorkspace,
@@ -737,23 +741,41 @@ export function App() {
                   <button
                     key={sub.id}
                     type="button"
+                    title={`${sub.code} — ${sub.name} (${sub.semester})`}
                     onClick={() => setSelectedSubjectId(sub.id)}
-                    className={`px-2.5 py-1 font-mono text-xs border cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 font-mono text-xs border cursor-pointer ${
                       selectedSubjectId === sub.id
                         ? 'bg-[#EDEAE0] text-[#161A1E] border-[#EDEAE0] font-bold'
                         : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    {sub.code}
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: sub.color }}
+                    />
+                    <span>{sub.code}</span>
+                    <span className="hidden md:inline max-w-[130px] truncate opacity-80 font-sans font-normal text-[11px]">
+                      {sub.name}
+                    </span>
                   </button>
                 ))}
                 <button
                   type="button"
                   onClick={() => setSubjectModalOpen(true)}
-                  title="Add Subject"
-                  className="p-1.5 border border-dashed border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[#FF4F00] cursor-pointer"
+                  title="Customize or add subjects"
+                  className="inline-flex items-center gap-1 px-2 py-1 border border-dashed border-[var(--border-strong)] font-mono text-[11px] text-[var(--text-secondary)] hover:text-[#FF4F00] hover:border-[#FF4F00] cursor-pointer"
                 >
-                  <FolderPlus size={13} />
+                  {selectedSubjectId !== 'all' ? (
+                    <>
+                      <Edit3 size={12} />
+                      <span className="hidden sm:inline">EDIT</span>
+                    </>
+                  ) : (
+                    <>
+                      <FolderPlus size={12} />
+                      <span className="hidden sm:inline">SUBJECTS</span>
+                    </>
+                  )}
                 </button>
               </div>
 
@@ -848,11 +870,26 @@ export function App() {
 
                         <div className="pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
                           <AuthorChip stamp={item.lastEditedBy} />
-                          {item.codeBlocks.length > 0 && (
-                            <span className="font-mono text-[10px] px-1.5 py-0.5 border border-[#35D07F]/40 text-[#35D07F]">
-                              {item.codeBlocks.length} CODE
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {item.status === 'mastered' && (
+                              <span
+                                title="Mastered"
+                                className="inline-flex items-center gap-0.5 font-mono text-[10px] px-1.5 py-0.5 border border-[#35D07F]/40 text-[#35D07F]"
+                              >
+                                <CheckCircle2 size={10} /> READY
+                              </span>
+                            )}
+                            {item.attachments && item.attachments.length > 0 && (
+                              <span className="inline-flex items-center gap-0.5 font-mono text-[10px] px-1.5 py-0.5 border border-[#38BDF8]/40 text-[#38BDF8]">
+                                <Paperclip size={10} /> {item.attachments.length}
+                              </span>
+                            )}
+                            {item.codeBlocks.length > 0 && (
+                              <span className="font-mono text-[10px] px-1.5 py-0.5 border border-[#35D07F]/40 text-[#35D07F]">
+                                {item.codeBlocks.length} CODE
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </motion.article>
                     );
@@ -905,6 +942,7 @@ export function App() {
       <ItemDetailModal
         item={resolvedViewingItem}
         subject={resolvedViewingItem ? subjectMap.get(resolvedViewingItem.subjectId) : undefined}
+        passkey={passkey || 'CB108'}
         onClose={() => setViewingItem(null)}
         onEdit={(item) => {
           setViewingItem(null);
@@ -949,6 +987,33 @@ export function App() {
             prev && prev.id === id ? { ...prev, isPinned: !prev.isPinned } : prev
           );
         }}
+        onCycleStatus={(id, nextStatus) => {
+          let updated: VaultItem | null = null;
+          updateWorkspace((prev) => ({
+            ...prev,
+            items: prev.items.map((i) => {
+              if (i.id === id) {
+                updated = { ...i, status: nextStatus };
+                return updated;
+              }
+              return i;
+            }),
+          }));
+          if (updated) {
+            const nextItem = updated as VaultItem;
+            pushCloudMutation(
+              'upsertItem',
+              nextItem,
+              `Marked as ${nextStatus.replace('-', ' ')}`
+            );
+          }
+          if (updated && fbState.config && cloudStatus === 'connected') {
+            syncItemToCloud(fbState.config, fbState.groupId, updated).catch(() => {});
+          }
+          setViewingItem((prev) =>
+            prev && prev.id === id ? { ...prev, status: nextStatus } : prev
+          );
+        }}
         onAskAI={(item) => {
           setViewingItem(null);
           setAiFocusItem(item);
@@ -963,6 +1028,7 @@ export function App() {
             open={editorOpen}
             editingItem={editingItem}
             defaultType={activeTab === 'all' ? 'note' : activeTab}
+            passkey={passkey || 'CB108'}
             subjects={workspace.subjects}
             currentUser={currentUser}
             geminiKey={geminiKey}
@@ -973,23 +1039,60 @@ export function App() {
             onSave={handleSaveItem}
           />
           <SubjectModal
+            key={`subject-${subjectModalOpen}-${selectedSubjectId}`}
             open={subjectModalOpen}
+            subjects={workspace.subjects}
+            initialEditId={selectedSubjectId !== 'all' ? selectedSubjectId : null}
             currentUser={currentUser}
             onClose={() => setSubjectModalOpen(false)}
-            onCreateSubject={(sub: Subject) => {
+            onSaveSubject={(sub: Subject, isEdit: boolean) => {
               updateWorkspace((prev) => ({
                 ...prev,
-                subjects: [...prev.subjects, sub],
+                subjects: isEdit
+                  ? prev.subjects.map((s) => (s.id === sub.id ? sub : s))
+                  : [...prev.subjects, sub],
               }));
-              pushCloudMutation('upsertSubject', sub, `Added subject ${sub.code}`);
+              pushCloudMutation(
+                'upsertSubject',
+                sub,
+                isEdit ? `Updated ${sub.code} (${sub.name})` : `Added subject ${sub.code}`
+              );
               if (fbState.config && cloudStatus === 'connected') {
                 syncSubjectToCloud(fbState.config, fbState.groupId, sub).catch(() => {});
+              }
+            }}
+            onDeleteSubject={(subjectId: string) => {
+              const remaining = workspace.subjects.filter((s) => s.id !== subjectId);
+              if (remaining.length === 0) return;
+              const fallbackId = remaining[0].id;
+              const movedItems = workspace.items.filter((i) => i.subjectId === subjectId);
+              const nextItems = workspace.items.map((i) =>
+                i.subjectId === subjectId ? { ...i, subjectId: fallbackId } : i
+              );
+              updateWorkspace((prev) => ({
+                ...prev,
+                subjects: prev.subjects.filter((s) => s.id !== subjectId),
+                items: nextItems,
+              }));
+              if (selectedSubjectId === subjectId) setSelectedSubjectId('all');
+              pushCloudMutation('deleteSubject', { id: subjectId }, 'Subject deleted');
+              if (movedItems.length > 0) {
+                pushCloudMutation(
+                  'upsertItems',
+                  movedItems.map((i) => ({ ...i, subjectId: fallbackId }))
+                );
+              }
+              if (fbState.config && cloudStatus === 'connected') {
+                deleteSubjectFromCloud(fbState.config, fbState.groupId, subjectId).catch(
+                  () => {}
+                );
               }
             }}
           />
           <FolderUploadModal
             key={`folder-${folderUploadOpen}`}
             open={folderUploadOpen}
+            passkey={passkey || 'CB108'}
             subjects={workspace.subjects}
             currentUser={currentUser}
             onClose={() => setFolderUploadOpen(false)}

@@ -57,6 +57,17 @@ export interface LabFields {
   vivaQuestions: string[];
 }
 
+export interface VaultAttachment {
+  id: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  pathname: string;
+  uploadedAt: string;
+  /** Inline data URL fallback used only in local offline mode when /api/file is unavailable */
+  localDataUrl?: string;
+}
+
 export interface VaultItem {
   id: string;
   type: ItemType;
@@ -67,6 +78,7 @@ export interface VaultItem {
   summary: string;
   markdown: string;
   codeBlocks: CodeBlock[];
+  attachments?: VaultAttachment[];
   labFields?: LabFields;
   tags: string[];
   isPinned: boolean;

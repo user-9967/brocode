@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { BlobPreconditionFailedError, get, head, put } from '@vercel/blob';
+import { BlobPreconditionFailedError, del, get, head, list, put } from '@vercel/blob';
 
 const PASSKEY = process.env.BROCODE_PASSKEY || 'CB108';
 const FOUNDER_TOKEN_SECRET = process.env.BLOB_READ_WRITE_TOKEN || PASSKEY;
@@ -251,12 +251,20 @@ export async function GET(req: Request): Promise<Response> {
       );
     }
 
-    const [itemsRes, subjectsRes, membersRes, boardRes] = await Promise.all([
+    const [itemsRes, subjectsRes, membersRes, boardRes, listed] = await Promise.all([
       readJsonBlobWithEtag<unknown[]>(BLOB_PATHS.items),
       readJsonBlobWithEtag<unknown[]>(BLOB_PATHS.subjects),
       readJsonBlobWithEtag<StoredMember[]>(BLOB_PATHS.members),
       readJsonBlobWithEtag<StoredBlackboard>(BLOB_PATHS.blackboard),
+      list({ prefix: 'brocode/' }).catch(() => null),
     ]);
+
+    const blobSizes = listed?.blobs?.map((b) => b.size) ?? [
+      itemsRes.size,
+      subjectsRes.size,
+      membersRes.size,
+      boardRes.size,
+    ];
 
     return Response.json(
       {
@@ -268,12 +276,7 @@ export async function GET(req: Request): Promise<Response> {
         subjects: subjectsRes.data,
         members: membersRes.data ? membersRes.data.map(sanitizeMember) : null,
         blackboard: boardRes.data,
-        storage: buildStorageStats([
-          itemsRes.size,
-          subjectsRes.size,
-          membersRes.size,
-          boardRes.size,
-        ]),
+        storage: buildStorageStats(blobSizes),
       },
       {
         headers: {
@@ -295,6 +298,7 @@ interface VaultMutation {
     | 'upsertItems'
     | 'deleteItem'
     | 'upsertSubject'
+    | 'deleteSubject'
     | 'upsertMember'
     | 'registerMember'
     | 'loginMember'
@@ -387,9 +391,33 @@ export async function POST(req: Request): Promise<Response> {
 
       case 'deleteItem': {
         const { id } = body.payload as { id: string };
-        await mutateWithRetry<Array<{ id: string }>>(BLOB_PATHS.items, [], (items) =>
-          items.filter((i) => i.id !== id)
-        );
+        type ItemWithFiles = {
+          id: string;
+          attachments?: Array<{ pathname?: string }>;
+        };
+        let orphanedPaths: string[] = [];
+        await mutateWithRetry<ItemWithFiles[]>(BLOB_PATHS.items, [], (items) => {
+          const target = items.find((i) => i.id === id);
+          const remaining = items.filter((i) => i.id !== id);
+          const stillUsed = new Set<string>();
+          for (const rem of remaining) {
+            for (const att of rem.attachments ?? []) {
+              if (att.pathname) stillUsed.add(att.pathname);
+            }
+          }
+          orphanedPaths = (target?.attachments ?? [])
+            .map((a) => a.pathname)
+            .filter(
+              (p): p is string =>
+                Boolean(p && p.startsWith('brocode/files/') && !stillUsed.has(p))
+            );
+          return remaining;
+        });
+        if (orphanedPaths.length > 0) {
+          await del(orphanedPaths).catch((err) =>
+            console.error('Failed cleaning up deleted item blobs:', err)
+          );
+        }
         return Response.json({ ok: true });
       }
 
@@ -402,6 +430,16 @@ export async function POST(req: Request): Promise<Response> {
             subjects.some((s) => s.id === sub.id)
               ? subjects.map((s) => (s.id === sub.id ? sub : s))
               : [...subjects, sub]
+        );
+        return Response.json({ ok: true });
+      }
+
+      case 'deleteSubject': {
+        const { id } = body.payload as { id: string };
+        await mutateWithRetry<Array<{ id: string }>>(
+          BLOB_PATHS.subjects,
+          [],
+          (subjects) => subjects.filter((s) => s.id !== id)
         );
         return Response.json({ ok: true });
       }
